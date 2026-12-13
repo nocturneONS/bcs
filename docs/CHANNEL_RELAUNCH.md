@@ -12,7 +12,7 @@ The owner reports that SprayLore has been inactive for at least 365 days. The pu
 2. [ ] Confirm there are no active Community Guidelines strikes or unresolved copyright issues that would block the relaunch.
 3. [ ] Save a record of the current channel name, handle, description, videos and playlists before any rebrand changes.
 4. [x] Completed 2026-12-13: the owner-approved archival workflow set the only eligible non-private legacy upload to private. The final API inventory reported 0 remaining eligible non-private uploads. No videos or playlists were deleted.
-5. [ ] Keep playlist structures intact and run the separate read-only playlist visibility audit. Do not change playlist visibility or contents without separate approval.
+5. [x] Keep playlist structures intact and run the separate read-only playlist visibility audit. It identified two public playlists from 2015. The owner has now approved setting only these two exact playlists private; preserve titles, descriptions, items and order. Run the separate guarded workflow documented in SOCIAL_INTEGRATIONS.md.
 6. [x] Verify that the OAuth-resolved channel ID matches the target channel: UCYdYDV5pqAkL2-ttgQwMLBQ.
 
 ## Rebrand checklist
