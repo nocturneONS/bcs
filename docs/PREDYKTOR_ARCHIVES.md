@@ -30,7 +30,7 @@ The third command builds one multi-season profile per player using archive IDs w
 
 ## GitHub Actions
 
-Open Actions → PREDYKTOR archive sync and rights audit → Run workflow. Supply a branch, tag or commit SHA from PREDYKTOR (default: main). The workflow downloads archives, runs provenance/rights and coverage audits, and uploads JSON reports plus the manifest as a 14-day artifact. It is manual-only; no background schedule is configured.
+Open Actions → PREDYKTOR archive sync and rights audit → Run workflow. Supply a branch, tag or commit SHA from PREDYKTOR (default: main). The workflow downloads archives, runs provenance/rights and coverage audits, builds multi-season player profiles, and uploads JSON reports, the manifest and player_profiles.json as a 14-day artifact. It is manual-only; no background schedule is configured.
 
 ## Reader contract
 
