@@ -1,0 +1,74 @@
+import asyncio
+
+from editorial.ai_provider import CandidateClaim, ResearchAssistResult
+from editorial.news_discovery import NewsLead
+from scripts import research_official_tennis_news as runner
+
+
+def test_discovery_excerpt_and_gemini_are_connected_without_fact_promotion(monkeypatch):
+    lead = NewsLead(
+        id="atp-001",
+        publisher="ATP Tour",
+        title="A synthetic tennis news lead for testing",
+        url="https://www.atptour.com/en/news/synthetic-story",
+        published_at=None,
+        discovered_at="2026-12-13T00:00:00+00:00",
+    )
+
+    class FakeProvider:
+        last_model = "gemini-3.8-flash"
+
+        def __init__(self, **kwargs):
+            assert kwargs["api_key"] == "test-key"
+
+        async def assist_research(self, request):
+            assert request.topic == lead.title
+            assert request.sources[0].id == lead.id
+            assert "synthetic excerpt" in request.sources[0].excerpt
+            return ResearchAssistResult(
+                suggested_angle="What this synthetic source can and cannot tell us",
+                concise_summary="This is a test summary, not a real tennis report.",
+                candidate_claims=[
+                    CandidateClaim(
+                        statement="This remains an unverified candidate claim.",
+                        source_ids=[lead.id],
+                        confidence="low",
+                    )
+                ],
+                missing_information=["Independent corroboration"],
+                human_review_required=True,
+            )
+
+    monkeypatch.setattr(runner.settings, "ai_enabled", True)
+    monkeypatch.setattr(runner.settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(runner.settings, "gemini_model", "gemini-3.8-flash")
+    monkeypatch.setattr(runner, "discover_official_tennis_news", lambda limit_per_provider: [lead])
+    monkeypatch.setattr(
+        runner,
+        "fetch_official_article_excerpt",
+        lambda lead, client: "This synthetic excerpt is long enough to test the research pipeline.",
+    )
+    monkeypatch.setattr(runner, "GeminiFreeProvider", FakeProvider)
+
+    report = asyncio.run(runner.build_research_report(1))
+
+    assert len(report["items"]) == 1
+    item = report["items"][0]
+    assert item["status"] == "needs_human_review"
+    assert item["research_claims_are_facts"] is False
+    assert item["research"]["candidate_claims"][0]["statement"].startswith(
+        "This remains unverified"
+    )
+    assert report["claims_are_verified_facts"] is False
+    assert report["human_review_required"] is True
+
+
+def test_research_runner_refuses_when_ai_is_disabled(monkeypatch):
+    monkeypatch.setattr(runner.settings, "ai_enabled", False)
+
+    try:
+        asyncio.run(runner.build_research_report(1))
+    except RuntimeError as exc:
+        assert "AI is disabled" in str(exc)
+    else:
+        raise AssertionError("Expected AI-disabled guard to stop the run")
