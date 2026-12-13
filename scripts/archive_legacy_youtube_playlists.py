@@ -150,14 +150,16 @@ def main() -> None:
         }, indent=2, ensure_ascii=False))
         return
 
-    result = make_playlists_private(youtube, selected)
-    # Do not rely solely on the paginated mine=true inventory immediately after
-    # updates: ask YouTube for each approved ID directly and verify the owner/title.
+    # YouTube update calls returned success, but the prior post-update inventory was
+    # inconsistent. Verify exact playlist resources individually; do not infer success
+    # from the update response alone.
     from platforms.youtube.channel_management import get_channel_playlist_by_id
 
     final_targets = []
     remaining_non_private = []
     verification_errors = []
+    verified_private_count = 0
+
     for playlist_id, expected in LEGACY_PLAYLIST_TARGETS.items():
         try:
             final_playlist = get_channel_playlist_by_id(youtube, playlist_id)
@@ -174,7 +176,9 @@ def main() -> None:
                     f"got {final_playlist.title!r}."
                 )
             final_targets.append(final_playlist)
-            if final_playlist.privacy_status != "private":
+            if final_playlist.privacy_status == "private":
+                verified_private_count += 1
+            else:
                 remaining_non_private.append(playlist_id)
         except Exception as exc:
             remaining_non_private.append(playlist_id)
@@ -184,9 +188,8 @@ def main() -> None:
             })
 
     final_audit = list_channel_playlists(youtube)
-
     report.update({
-        "privacy_counts_after": final_audit.to_dict()["privacy_counts"],
+        "privacy_counts_after_inventory": final_audit.to_dict()["privacy_counts"],
         "direct_verification": [
             {
                 "playlist_id": playlist.playlist_id,
@@ -196,17 +199,34 @@ def main() -> None:
             for playlist in final_targets
         ],
         "verification_errors": verification_errors,
+        "verified_private_count": verified_private_count,
         "updated_playlists": result["updated"],
         "skipped_playlists": result["skipped"],
         "failed_playlists": result["failed"],
         "remaining_non_private_target_ids": remaining_non_private,
-        "verification_errors": verification_errors,
         "message": (
             "All approved legacy playlists are confirmed private."
-            if not remaining_non_private and not result["failed"]
+            if verified_private_count == len(LEGACY_PLAYLIST_TARGETS)
+            and not remaining_non_private and not result["failed"]
             else "Playlist archival incomplete; inspect the per-playlist results."
         ),
     })
+
+    print(json.dumps({
+        "updated_count": len(result["updated"]),
+        "skipped_count": len(result["skipped"]),
+        "failed_count": len(result["failed"]),
+        "verified_private_count": verified_private_count,
+        "remaining_non_private_target_ids": remaining_non_private,
+        "verification_errors": verification_errors,
+        "direct_verification": report["direct_verification"],
+        "message": report["message"],
+        "report_path": str(output_path),
+    }, indent=2, ensure_ascii=False))
+
+    if verified_private_count != len(LEGACY_PLAYLIST_TARGETS) or remaining_non_private or result["failed"]:
+        raise SystemExit(1)
+
     output_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
     print(json.dumps({
