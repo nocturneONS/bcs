@@ -23,3 +23,7 @@ def test_load_credentials_from_json_secret(monkeypatch, tmp_path) -> None:
     result = oauth.load_youtube_credentials(tmp_path / "missing-token.json")
 
     assert result is fake_credentials
+
+
+def test_youtube_write_scope_is_included_for_video_privacy_updates():
+    assert "https://www.googleapis.com/auth/youtube.force-ssl" in oauth.YOUTUBE_SCOPES
