@@ -151,17 +151,51 @@ def main() -> None:
         return
 
     result = make_playlists_private(youtube, selected)
+    # Do not rely solely on the paginated mine=true inventory immediately after
+    # updates: ask YouTube for each approved ID directly and verify the owner/title.
+    from platforms.youtube.channel_management import get_channel_playlist_by_id
+
+    final_targets = []
+    remaining_non_private = []
+    verification_errors = []
+    for playlist_id, expected in LEGACY_PLAYLIST_TARGETS.items():
+        try:
+            final_playlist = get_channel_playlist_by_id(youtube, playlist_id)
+            if final_playlist is None:
+                remaining_non_private.append(playlist_id)
+                verification_errors.append({
+                    "playlist_id": playlist_id,
+                    "error": "playlist_not_returned_by_direct_id_lookup",
+                })
+                continue
+            if final_playlist.title != expected["title"]:
+                raise RuntimeError(
+                    f"Title mismatch after update: expected {expected['title']!r}, "
+                    f"got {final_playlist.title!r}."
+                )
+            final_targets.append(final_playlist)
+            if final_playlist.privacy_status != "private":
+                remaining_non_private.append(playlist_id)
+        except Exception as exc:
+            remaining_non_private.append(playlist_id)
+            verification_errors.append({
+                "playlist_id": playlist_id,
+                "error": str(exc),
+            })
+
     final_audit = list_channel_playlists(youtube)
-    final_by_id = {playlist.playlist_id: playlist for playlist in final_audit.playlists}
-    final_targets = [final_by_id.get(playlist_id) for playlist_id in LEGACY_PLAYLIST_TARGETS]
-    remaining_non_private = [
-        playlist.playlist_id
-        for playlist in final_targets
-        if playlist is None or playlist.privacy_status != "private"
-    ]
 
     report.update({
         "privacy_counts_after": final_audit.to_dict()["privacy_counts"],
+        "direct_verification": [
+            {
+                "playlist_id": playlist.playlist_id,
+                "title": playlist.title,
+                "privacy_status": playlist.privacy_status,
+            }
+            for playlist in final_targets
+        ],
+        "verification_errors": verification_errors,
         "updated_playlists": result["updated"],
         "skipped_playlists": result["skipped"],
         "failed_playlists": result["failed"],
