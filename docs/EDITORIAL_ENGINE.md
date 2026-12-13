@@ -160,3 +160,36 @@ The total is capped at 100. Priority bands are high (75+), medium (55–74) and 
 Duplicate grouping first compares canonical official URLs (ignoring query strings, fragments and a leading `www`), then uses conservative title-token similarity. A cluster retains its highest-ranked lead and lists the other matching ATP/WTA leads as related leads. The original full research records remain in `items`; `ranked_topics` is the deduplicated review queue. This is a review aid, not a claim that two articles are identical in every detail.
 
 The report's `triage_summary` includes discovered count, unique story-cluster count, grouped duplicate count, priority counts and the five highest-ranked topics. No score overrides the mandatory independent fact-check, rights review or human approval. A high score only means "review this first".
+
+## Editorial selection and shortlist
+
+The official-news research runner now creates an `editorial_shortlist` after scoring and duplicate grouping. It proposes up to five topics by default; change this with `--selection-limit`. Each proposal includes:
+
+- the lead headline, publisher and source URL;
+- triage score and priority;
+- a suggested editorial pillar from the existing five-pillar taxonomy;
+- a question-style hook prompt and a conservative story direction;
+- explicit editor-selection, fact-check, rights and approval statuses.
+
+Pillar assignment is a deterministic keyword heuristic. Hook prompts are questions for the editor, not factual statements. The story direction describes what to verify and how to approach the story; it is not a script. Low-priority topics are held back. The shortlist never generates a script, marks a story fact-checked, clears media rights, approves a topic or queues publication.
+
+### Previously used topics
+
+The runner can exclude topics already covered if an editorial history JSON file is supplied:
+
+    python scripts/research_official_tennis_news.py --max-leads 10 --selection-limit 5 --history editorial/used_topics.json
+
+The history file must be a JSON array of objects. Each object may contain `title` and/or `url`, for example:
+
+```json
+[
+  {
+    "title": "Previously covered tennis story",
+    "url": "https://www.atptour.com/en/news/example-story"
+  }
+]
+```
+
+URL matching ignores tracking parameters, fragments, trailing slashes and a leading `www`. Similar title matching is conservative. If no history file is supplied, the report explicitly says `not_available_no_history_supplied`; it does **not** claim that selected topics are new or unused. No historical archive is currently populated or automatically updated by this stage. An editor must maintain and supply that file until a reviewed content-history store is implemented.
+
+The JSON report retains the original research records and adds the shortlist separately. The selection step is a proposal queue only; all factual, rights and human-approval gates remain unchanged.
