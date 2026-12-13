@@ -40,3 +40,18 @@ A metadata-only ATP/WTA discovery adapter is available:
 It fetches the official ATP Tour and WTA news listing pages, extracts structured article metadata or listing headline links, and writes `.cache/tennis-news-leads.json`. Each lead contains publisher, headline, official URL, optional publication date and discovery timestamp. It does not fetch article bodies, copy photographs/video, or treat a headline as verified fact. Every lead is for topic discovery only; factual claims must still be independently checked against reliable sources and recorded in an evidence pack. Only HTTPS URLs on the respective official tour domains are accepted.
 
 Run the manual GitHub Actions workflow `Discover official tennis news` to generate the same JSON report as a 14-day artifact. The discovery output is not yet persisted to PostgreSQL or connected to automatic script generation. It is an input to the next research/fact-check orchestration stage.
+
+## AI-assisted research (free-tier, opt-in)
+
+The first AI provider is Google Gemini, behind a small provider adapter:
+
+- 'gemini-3.8-flash' is the default research model.
+- 'gemini-3.1-flash-lite' is the lower-cost/throughput alternative.
+- Only these two model IDs are accepted by the adapter. There is no automatic paid-model fallback and no OpenRouter/Meta fallback.
+- The API remains disabled by default. Configure 'GEMINI_API_KEY' and explicitly set 'AI_ENABLED=true' only after creating a Gemini API project that remains on the Free usage tier.
+- **Important:** a model ID does not itself guarantee free billing. Google applies quotas according to the project's usage tier. Do not link a billing account or enable paid usage for this project if the hard requirement is zero spend. Free-tier limits are dynamic and visible in Google AI Studio.
+- Google states that content sent through the free tier may be used to improve its products. Do not send secrets, personal data, private account information or confidential material.
+
+The endpoint 'POST /api/v1/editorial/research-assist' accepts a topic and up to eight editor-supplied source excerpts. It asks the model for a possible angle, a short synthesis, candidate claims linked to supplied source IDs, and missing information. It does not browse the web, retrieve article bodies, or treat a claim as verified. Unknown source IDs are rejected in code. All results remain 'needs_human_review' and 'pending_human_fact_check'; the endpoint cannot publish or queue content.
+
+Check non-secret configuration with 'GET /api/v1/editorial/ai/status'. The AI feature is separate from the deterministic draft endpoint. Keep the provider key in the deployment secret store, never in Git or a chat message.
