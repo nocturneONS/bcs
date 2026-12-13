@@ -1,4 +1,4 @@
-"""Bounded tennis article discovery from six approved editorial publishers."""
+"""Bounded tennis article discovery from five approved editorial publishers."""
 from __future__ import annotations
 
 import re
@@ -41,8 +41,6 @@ PUBLISHER_SOURCES = (
                     news_url="https://www.espn.com/tennis/"),
     PublisherSource("the-guardian", "The Guardian", ("theguardian.com",),
                     feed_url="https://www.theguardian.com/sport/tennis/rss"),
-    PublisherSource("us-open", "US Open", ("usopen.org",),
-                    news_url="https://www.usopen.org/en_US/news/index.html"),
     PublisherSource("wimbledon", "Wimbledon", ("wimbledon.com",),
                     news_url="https://www.wimbledon.com/en_GB/news/index.html"),
     PublisherSource("roland-garros", "Roland-Garros", ("rolandgarros.com",),
