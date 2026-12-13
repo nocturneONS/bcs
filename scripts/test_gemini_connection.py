@@ -61,7 +61,7 @@ def main() -> int:
         return 1
 
     print("SUCCESS: Gemini API connection and response validation passed.")
-    print(f"Model: {settings.gemini_model}")
+    print(f"Model used: {provider.last_model or settings.gemini_model}")
     print(f"Candidate claims: {len(result.candidate_claims)}")
     print(f"Human review required: {result.human_review_required}")
     print("Credentials: not displayed.")
