@@ -16,12 +16,17 @@ def main() -> None:
     parser.add_argument("--cache-dir", default=settings.predyktor_archive_cache_dir)
     parser.add_argument("--output", default="")
     parser.add_argument("--commercial-only", action="store_true")
+    parser.add_argument("--registry", default="config/source_registry.json")
     args = parser.parse_args()
 
     manifest = load_sync_manifest(args.cache_dir)
     if manifest is None:
         raise SystemExit("No archive cache found. Run scripts/sync_predyktor_archives.py first.")
-    matches = load_cached_matches(args.cache_dir, commercial_only=args.commercial_only)
+    matches = load_cached_matches(
+        args.cache_dir,
+        commercial_only=args.commercial_only,
+        registry_path=args.registry,
+    )
     profiles = build_player_profiles(matches)
     output = Path(args.output) if args.output else (
         Path(args.cache_dir) / "player_profiles.json"
