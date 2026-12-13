@@ -27,8 +27,6 @@ async def build_research_report(max_leads: int) -> dict[str, object]:
         raise RuntimeError("AI is disabled. Set AI_ENABLED=true for this internal research run.")
     if not settings.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY is not configured.")
-    if not settings.ai_research_admin_token:
-        raise RuntimeError("AI_RESEARCH_ADMIN_TOKEN is not configured.")
 
     leads = discover_official_tennis_news(limit_per_provider=max_leads)
     provider = GeminiFreeProvider(
