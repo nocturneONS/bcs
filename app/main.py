@@ -12,7 +12,7 @@ async def health() -> dict[str, str]:
     return {"status": "ok", "service": "bettercourtside"}
 
 
-@app.post("/api/v1/editorial/drafts", status_code=201)
+@app.post("/api/v1/editorial/drafts")
 async def create_editorial_draft(request: EditorialDraftRequest) -> dict[str, object]:
     """Build a source-traceable draft; this endpoint never publishes content."""
     draft = build_editorial_draft(request)
