@@ -33,7 +33,7 @@ The dry run writes a JSON report to .cache/youtube-upload-audit.json and prints 
 
     python scripts/audit_and_archive_youtube_uploads.py --apply --confirm-channel-handle @SprayLore
 
-The command refuses to apply unless the confirmation exactly matches YOUTUBE_EXPECTED_CHANNEL_HANDLE. It also checks the configured channel handle and channel ID before listing or changing any videos. Private uploads are skipped. Unavailable/deleted video IDs are reported but not changed.
+The command refuses to apply unless the confirmation exactly matches YOUTUBE_EXPECTED_CHANNEL_HANDLE. It also checks the configured channel handle and channel ID before listing or changing any videos. Private uploads are skipped. Unavailable/deleted video IDs are reported but not changed. After an apply, the report is refreshed to show final visibility.
 
 ## Instagram Reels
 
@@ -48,11 +48,15 @@ Generate an access token for the Instagram professional account and obtain its I
     INSTAGRAM_ACCESS_TOKEN=...
     INSTAGRAM_USER_ID=...
 
-The Graph API version defaults to the current version configured in app settings and can be overridden with INSTAGRAM_GRAPH_API_VERSION. Keep it aligned with the version enabled for the Meta app.
+The Graph API version defaults to v27.0 and can be overridden with INSTAGRAM_GRAPH_API_VERSION. Keep it aligned with the version enabled for the Meta app. The account connection can be checked without posting:
 
-Before a first post, verify the token/account from a secure environment using the InstagramGraphClient.verify_account() helper. The API client checks the configured user ID and rejects an unexpected account. The publishing sequence creates a Reel container, polls until processing finishes, and then calls media_publish.
+    python scripts/verify_instagram_auth.py
 
-Instagram requires a publicly reachable HTTPS video URL that Meta can fetch. A local file path or localhost URL will not work. Configure durable, public media hosting before attempting a production Reel.
+This read-only check prints the Instagram username, account type and user ID. It does not create a media container or publish anything.
+
+Instagram's publishing sequence creates a Reel container, polls until processing finishes, and then calls media_publish. The client checks that the token resolves to the configured user ID and rejects an unexpected account.
+
+Instagram requires a publicly reachable HTTPS video URL that Meta can fetch. Localhost, private-network IPs, local file paths and credential-bearing URLs are rejected. Configure durable, public media hosting before attempting a production Reel.
 
 Publishing is blocked unless both PUBLISHING_ENABLED and INSTAGRAM_PUBLISHING_ENABLED are true, human_approved=True is passed, and the media rights record permits instagram_reels. The Graph API adapter is implemented, but publishing remains disabled until the account, app permissions, token, hosting and end-to-end test are completed.
 
@@ -63,5 +67,5 @@ Publishing is blocked unless both PUBLISHING_ENABLED and INSTAGRAM_PUBLISHING_EN
 - [ ] Re-authorize YouTube with the additional youtube.force-ssl scope.
 - [ ] Run the YouTube upload inventory and review the dry-run report.
 - [ ] Run the approved private-visibility archival command.
-- [ ] Run one Instagram container/status test; publish only after separate approval of an actual post.
+- [ ] Run one Instagram account verification; publish only after separate approval of an actual post.
 - [ ] Complete platform metrics ingestion and dashboard.
