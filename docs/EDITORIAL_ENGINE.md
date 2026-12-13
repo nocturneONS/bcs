@@ -143,3 +143,20 @@ For a local run, configure the same `AI_ENABLED=true` and `GEMINI_API_KEY` value
 The report includes the source lead, extracted excerpt, Gemini research suggestions, actual model and review statuses. Failed article fetches or model requests are recorded per lead so one failure does not discard other results.
 
 **Important boundary:** this creates research packs, not verified facts or finished publishable scripts. Gemini candidate claims stay separate from the factual draft model. An editor must independently verify each claim and explicitly enter approved facts into the protected workflow before a script is generated. This runner does not save to the production database, render video, queue, approve or publish anything. The report is temporary and retained as a workflow artifact for 14 days.
+
+## Editorial topic scoring, ranking and duplicate grouping
+
+The automated ATP/WTA research runner now appends deterministic triage to each result and a best-first `ranked_topics` list:
+
+- **Recency (0–25):** publication age, with an explicit low score when the date is unknown.
+- **Tennis relevance (0–20):** tennis-domain signals in the headline, angle, summary and excerpt.
+- **Novelty signals (0–15):** terms such as first, record, milestone, debut and streak.
+- **Emotional hook (0–15):** signals such as comeback, upset, rivalry and dramatic.
+- **Visual potential (0–15):** signals such as final, trophy, match, court and celebration.
+- **Evidence readiness (0–25):** availability of a sufficiently long excerpt, candidate claims and missing-information penalties.
+
+The total is capped at 100. Priority bands are high (75+), medium (55–74) and low (below 55). Research failures are capped at 35 and cannot become high priority. Scores are transparent editorial heuristics, not an ML prediction, audience-performance guarantee or factual assessment. The breakdown is included in JSON so an editor can see why a topic ranked as it did.
+
+Duplicate grouping first compares canonical official URLs (ignoring query strings, fragments and a leading `www`), then uses conservative title-token similarity. A cluster retains its highest-ranked lead and lists the other matching ATP/WTA leads as related leads. The original full research records remain in `items`; `ranked_topics` is the deduplicated review queue. This is a review aid, not a claim that two articles are identical in every detail.
+
+The report's `triage_summary` includes discovered count, unique story-cluster count, grouped duplicate count, priority counts and the five highest-ranked topics. No score overrides the mandatory independent fact-check, rights review or human approval. A high score only means "review this first".
