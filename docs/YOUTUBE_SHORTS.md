@@ -43,13 +43,13 @@ Inventory the channel's full uploads playlist (Shorts are included) without maki
 
     python scripts/audit_and_archive_youtube_uploads.py
 
-The script writes .cache/youtube-upload-audit.json with titles, IDs, published dates and visibility states. Review this report before applying any changes.
+The default dry run writes .cache/youtube-upload-audit.json with titles, IDs, published dates and visibility. It selects only uploads published before 2026-12-14 00:00 Europe/Rome, which fixes the approval-time boundary for existing SprayLore content.
 
-After reviewing it, the approved SprayLore archival action can be applied with:
+After reviewing it, apply the approved archival action with:
 
     python scripts/audit_and_archive_youtube_uploads.py --apply --confirm-channel-handle @SprayLore
 
-The command checks both the exact configured channel handle and channel ID. It changes only uploads that are not already private, by setting status.privacyStatus=private. It never deletes videos or playlists and skips private uploads. Missing/deleted video IDs are reported but not changed.
+The command checks both the exact configured channel handle and channel ID. It changes only non-private uploads published before the cutoff, preserves other writable video status settings, and skips videos without a valid published date. It never deletes videos or playlists. Missing/deleted video IDs are reported but not changed.
 
 ## Upload safety
 - Publishing is disabled by default.
