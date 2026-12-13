@@ -12,16 +12,17 @@ from archive_connector.registry import load_source_registry, provider_policy
 def main() -> None:
     parser = argparse.ArgumentParser(description="Audit cached PREDYKTOR archive provenance and rights.")
     parser.add_argument("--cache-dir", default=settings.predyktor_archive_cache_dir)
+    parser.add_argument("--registry", default="config/source_registry.json")
     args = parser.parse_args()
 
     manifest = load_sync_manifest(args.cache_dir)
     if manifest is None:
         raise SystemExit("No archive cache found. Run scripts/sync_predyktor_archives.py first.")
-    matches = load_cached_matches(args.cache_dir)
+    matches = load_cached_matches(args.cache_dir, registry_path=args.registry)
     providers = Counter(match.source_provider for match in matches)
     tours = Counter(match.tour for match in matches)
     seasons = Counter(str(match.match_date.year) for match in matches)
-    registry = load_source_registry()
+    registry = load_source_registry(args.registry)
     summary = {
         "repository": manifest.repository,
         "commit_sha": manifest.commit_sha,
