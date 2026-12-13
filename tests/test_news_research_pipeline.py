@@ -78,6 +78,13 @@ def test_discovery_excerpt_and_gemini_are_connected_without_fact_promotion(monke
     assert report["triage_summary"]["discovered_items"] == 2
     assert report["triage_summary"]["unique_story_clusters"] == 2
     assert all("triage" in research_item for research_item in report["items"])
+    assert "editorial_shortlist" in report
+    assert report["editorial_shortlist"]["automatic_approval"] is False
+    assert report["editorial_shortlist"]["scripts_generated"] is False
+    assert all(
+        topic["editorial_status"] == "pending_editor_selection"
+        for topic in report["editorial_shortlist"]["selected_topics"]
+    )
 
 
 def test_research_runner_refuses_when_ai_is_disabled(monkeypatch):
