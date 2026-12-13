@@ -6,6 +6,7 @@ from platforms.instagram.graph_api import (
     InstagramGraphAPIError,
     InstagramGraphClient,
     build_reel_payload,
+    is_public_https_url,
 )
 from platforms.instagram.reels import InstagramReelMetadata
 
@@ -19,7 +20,7 @@ def make_client(handler, *, access_token="test-token"):
     )
 
 
-def test_build_reel_payload_requires_public_https_url():
+def test_build_reel_payload_requires_https_url():
     payload = build_reel_payload(InstagramReelMetadata(caption="Tennis"), "https://cdn.example/video.mp4")
     assert payload["media_type"] == "REELS"
     assert payload["video_url"] == "https://cdn.example/video.mp4"
@@ -108,3 +109,51 @@ def test_publish_reel_checks_rights_before_network_requests(monkeypatch):
                 rights_records=[AssetRights("unknown", ("instagram_reels",))],
                 human_approved=True,
             )
+
+
+def test_full_publish_flow_waits_for_processing_before_media_publish(monkeypatch):
+    from app.settings import settings
+
+    monkeypatch.setattr(settings, "publishing_enabled", True)
+    monkeypatch.setattr(settings, "instagram_publishing_enabled", True)
+    calls = []
+
+    def handler(request):
+        calls.append((request.method, request.url.path))
+        if request.method == "GET" and request.url.path.endswith("/me"):
+            return httpx.Response(200, json={
+                "user_id": "123456",
+                "username": "bettercourtside",
+                "account_type": "MEDIA_CREATOR",
+            })
+        if request.method == "POST" and request.url.path.endswith("/123456/media"):
+            return httpx.Response(200, json={"id": "container-1"})
+        if request.method == "GET" and request.url.path.endswith("/container-1"):
+            return httpx.Response(200, json={"id": "container-1", "status_code": "FINISHED"})
+        if request.method == "POST" and request.url.path.endswith("/123456/media_publish"):
+            return httpx.Response(200, json={"id": "media-1"})
+        raise AssertionError(f"Unexpected request: {request.method} {request.url}")
+
+    rights = [AssetRights("owned", ("instagram_reels",))]
+    with make_client(handler) as client:
+        result = client.publish_reel(
+            InstagramReelMetadata(caption="A tennis story"),
+            "https://cdn.example/video.mp4",
+            rights_records=rights,
+            human_approved=True,
+        )
+
+    assert result == {
+        "instagram_user_id": "123456",
+        "container_id": "container-1",
+        "container_status": "FINISHED",
+        "media_id": "media-1",
+    }
+    assert calls[-1] == ("POST", "/v27.0/123456/media_publish")
+
+
+def test_private_and_local_media_urls_are_rejected():
+    assert is_public_https_url("https://cdn.example/video.mp4")
+    assert not is_public_https_url("https://localhost/video.mp4")
+    assert not is_public_https_url("https://127.0.0.1/video.mp4")
+    assert not is_public_https_url("https://192.168.1.5/video.mp4")
