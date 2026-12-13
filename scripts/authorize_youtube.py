@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """One-time local OAuth authorization for the BetterCourtSide YouTube channel."""
 
 import argparse
