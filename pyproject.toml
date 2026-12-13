@@ -25,6 +25,9 @@ dev = ["pytest>=8.0,<9.0", "httpx>=0.27,<1.0", "ruff>=0.6,<1.0"]
 [tool.setuptools.packages.find]
 include = ["app*", "archive_connector*", "core*", "editorial*", "platforms*", "video_factory*"]
 
+[tool.setuptools.data-files]
+"config" = ["config/source_registry.json"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
