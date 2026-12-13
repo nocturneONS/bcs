@@ -1,8 +1,4 @@
-"""Free-tier Gemini integration for evidence-led editorial research.
-
-The provider accepts only explicitly allow-listed Gemini Flash models. It never
-falls back to a paid model or another provider.
-"""
+"""Free-tier Gemini integration for evidence-led editorial research."""
 from __future__ import annotations
 
 import json
@@ -48,6 +44,35 @@ class ResearchAssistResult(BaseModel):
     candidate_claims: list[CandidateClaim] = Field(default_factory=list, max_length=12)
     missing_information: list[str] = Field(default_factory=list, max_length=10)
     human_review_required: Literal[True] = True
+
+
+def _safe_api_error(response: httpx.Response, api_key: str) -> str:
+    """Extract a short provider diagnostic without exposing request credentials."""
+    try:
+        payload = response.json()
+        error = payload.get("error", {}) if isinstance(payload, dict) else {}
+        message = error.get("message", "") if isinstance(error, dict) else ""
+        status = error.get("status", "") if isinstance(error, dict) else ""
+        reason = error.get("details", [])
+        del reason  # Details may contain project/account metadata; do not print them.
+    except (ValueError, TypeError):
+        message, status = "", ""
+
+    message = str(message).replace(api_key, "[REDACTED]")[:500]
+    labels = {
+        400: "request rejected (check model and request parameters)",
+        401: "API key missing or invalid",
+        403: "API key/project lacks permission or access is restricted",
+        404: "model or endpoint not found",
+        429: "free-tier quota/rate limit exceeded",
+        500: "Google API internal error",
+        503: "model temporarily unavailable or overloaded",
+    }
+    label = labels.get(response.status_code, "HTTP request rejected")
+    suffix = f"; provider status: {status}" if status else ""
+    if message:
+        suffix += f"; message: {message}"
+    return f"Gemini HTTP {response.status_code}: {label}{suffix}"
 
 
 class GeminiFreeProvider:
@@ -112,14 +137,48 @@ class GeminiFreeProvider:
             else:
                 async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
                     response = await client.post(url, headers=headers, json=payload)
-            response.raise_for_status()
+        except httpx.TimeoutException as exc:
+            raise AIProviderError("Gemini request timed out; check connection and retry later.") from exc
+        except httpx.RequestError as exc:
+            raise AIProviderError(
+                f"Gemini network request failed ({type(exc).__name__}); check internet/DNS/proxy."
+            ) from exc
+
+        if response.is_error:
+            raise AIProviderError(_safe_api_error(response, self.api_key))
+
+        try:
             body = response.json()
-            text = body["candidates"][0]["content"]["parts"][0]["text"]
-            result = ResearchAssistResult.model_validate_json(text)
-        except (httpx.HTTPError, KeyError, IndexError, TypeError, json.JSONDecodeError) as exc:
-            raise AIProviderError("Gemini request failed or returned an unreadable response.") from exc
-        except ValidationError as exc:
-            raise AIProviderError("Gemini response did not match the research output schema.") from exc
+        except ValueError as exc:
+            raise AIProviderError("Gemini returned HTTP success but the body was not valid JSON.") from exc
+
+        try:
+            candidate = body["candidates"][0]
+            parts = candidate["content"]["parts"]
+            generated_text = "".join(
+                part.get("text", "") for part in parts if isinstance(part, dict)
+            )
+        except (KeyError, IndexError, TypeError) as exc:
+            prompt_feedback = body.get("promptFeedback", {}) if isinstance(body, dict) else {}
+            block_reason = (
+                prompt_feedback.get("blockReason")
+                if isinstance(prompt_feedback, dict)
+                else None
+            )
+            if block_reason:
+                raise AIProviderError(
+                    f"Gemini returned no candidate because the prompt was blocked ({block_reason})."
+                ) from exc
+            raise AIProviderError(
+                "Gemini returned HTTP success but no text candidate; inspect model response format."
+            ) from exc
+
+        try:
+            result = ResearchAssistResult.model_validate_json(generated_text)
+        except (ValidationError, ValueError) as exc:
+            raise AIProviderError(
+                "Gemini returned text, but it did not match the required editorial JSON schema."
+            ) from exc
 
         for claim in result.candidate_claims:
             unknown_ids = set(claim.source_ids) - source_ids
