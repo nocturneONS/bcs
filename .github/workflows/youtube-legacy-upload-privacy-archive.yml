@@ -25,13 +25,13 @@ jobs:
   archive:
     runs-on: ubuntu-latest
     env:
-      YOUTUBE_TOKEN_JSON: \${{ secrets.YOUTUBE_TOKEN_JSON }}
+      YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
       YOUTUBE_EXPECTED_CHANNEL_HANDLE: "@SprayLore"
       YOUTUBE_EXPECTED_CHANNEL_ID: "UCYdYDV5pqAkL2-ttgQwMLBQ"
       PUBLISHING_ENABLED: "false"
       YOUTUBE_PUBLISHING_ENABLED: "false"
       INSTAGRAM_PUBLISHING_ENABLED: "false"
-      ARCHIVE_CONFIRM_HANDLE: \${{ inputs.confirm_channel_handle }}
+      ARCHIVE_CONFIRM_HANDLE: ${{ inputs.confirm_channel_handle }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -44,10 +44,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install .
       - name: Dry-run inventory
-        if: \${{ inputs.apply == false }}
+        if: ${{ inputs.apply == false }}
         run: python scripts/audit_and_archive_youtube_uploads.py
       - name: Apply approved legacy-upload archival
-        if: \${{ inputs.apply == true }}
+        if: ${{ inputs.apply == true }}
         run: |
           python scripts/audit_and_archive_youtube_uploads.py \
             --apply \
