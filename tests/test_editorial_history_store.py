@@ -98,3 +98,71 @@ def test_approval_is_blocked_until_fact_check_and_rights_are_cleared(monkeypatch
 
     assert pool.connection.updated is False
     assert pool.connection.audit_written is False
+
+
+def test_select_decision_updates_editorial_status_only_once(monkeypatch):
+    import asyncio
+    from uuid import uuid4
+
+    from editorial import history_store
+
+    topic_id = uuid4()
+
+    class Transaction:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+    class Connection:
+        update_query = None
+
+        def transaction(self):
+            return Transaction()
+
+        async def fetchrow(self, query, *args):
+            if "SELECT id, fact_check_status" in query:
+                return {
+                    "id": topic_id,
+                    "fact_check_status": "pending_human_fact_check",
+                    "rights_status": "not_assessed",
+                    "approval_status": "not_approved",
+                }
+            self.update_query = query
+            return {"id": topic_id, "editorial_status": "selected"}
+
+        async def execute(self, query, *args):
+            return "INSERT 0 1"
+
+    class Acquire:
+        def __init__(self, connection):
+            self.connection = connection
+
+        async def __aenter__(self):
+            return self.connection
+
+        async def __aexit__(self, *args):
+            return False
+
+    class Pool:
+        def __init__(self):
+            self.connection = Connection()
+
+        def acquire(self):
+            return Acquire(self.connection)
+
+    pool = Pool()
+
+    async def fake_pool():
+        return pool
+
+    monkeypatch.setattr(history_store, "_get_pool", fake_pool)
+
+    result = asyncio.run(
+        history_store.record_decision(topic_id, action="select")
+    )
+
+    assert result["editorial_status"] == "selected"
+    assert pool.connection.update_query.count("editorial_status") == 1
+
