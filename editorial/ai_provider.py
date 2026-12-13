@@ -43,7 +43,7 @@ class ResearchAssistResult(BaseModel):
     concise_summary: str = Field(min_length=20, max_length=1800)
     candidate_claims: list[CandidateClaim] = Field(default_factory=list, max_length=12)
     missing_information: list[str] = Field(default_factory=list, max_length=10)
-    human_review_required: Literal[True] = True
+    human_review_required: bool = True
 
 
 def _safe_api_error(response: httpx.Response, api_key: str) -> str:
@@ -199,12 +199,34 @@ class GeminiFreeProvider:
                 "Gemini returned HTTP success but no text candidate; inspect model response format."
             ) from exc
 
+        # Some model responses wrap valid JSON in Markdown fences despite
+        # responseMimeType=application/json. Accept that harmless presentation.
+        normalized_text = generated_text.strip()
+        if normalized_text.startswith("```"):
+            normalized_text = normalized_text.split("\n", 1)[-1]
+            if normalized_text.rstrip().endswith("```"):
+                normalized_text = normalized_text.rstrip()[:-3].strip()
+            if normalized_text.lower().startswith("json\n"):
+                normalized_text = normalized_text[5:].strip()
+
         try:
-            result = ResearchAssistResult.model_validate_json(generated_text)
+            result = ResearchAssistResult.model_validate_json(normalized_text)
         except (ValidationError, ValueError) as exc:
+            if isinstance(exc, ValidationError):
+                problems = [
+                    f"{'.'.join(str(part) for part in item['loc']) or '<root>'}: {item['type']}"
+                    for item in exc.errors()[:8]
+                ]
+                detail = "; ".join(problems)
+            else:
+                detail = "invalid JSON syntax"
             raise AIProviderError(
-                "Gemini returned text, but it did not match the required editorial JSON schema."
+                "Gemini response schema validation failed: " + detail
+                + f". Model: {self.last_model}. Response length: {len(generated_text)} characters."
             ) from exc
+
+        # Human review is a platform invariant, not a model-controlled setting.
+        result.human_review_required = True
 
         for claim in result.candidate_claims:
             unknown_ids = set(claim.source_ids) - source_ids
