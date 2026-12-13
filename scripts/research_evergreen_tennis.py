@@ -169,7 +169,7 @@ async def build_report(
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "workflow": "publisher_feeds_to_gemini_research_to_editorial_shortlist",
-        "source_family": "bbc_espn_guardian_usopen_wimbledon_rolandgarros",
+        "source_family": "bbc_espn_guardian_wimbledon_rolandgarros",
         "items": items,
         "ranked_topics": ranked,
         "editorial_shortlist": shortlist,
