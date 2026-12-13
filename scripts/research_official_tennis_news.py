@@ -25,7 +25,12 @@ from editorial.topic_triage import rank_and_deduplicate, score_research_item
 from editorial.topic_selection import build_editorial_shortlist
 
 
-async def build_research_report(\n    max_leads: int,\n    *,\n    selection_limit: int = 5,\n    history: list[dict[str, object]] | None = None,\n) -> dict[str, object]:
+async def build_research_report(
+    max_leads: int,
+    *,
+    selection_limit: int = 5,
+    history: list[dict[str, object]] | None = None,
+) -> dict[str, object]:
     if not settings.ai_enabled:
         raise RuntimeError("AI is disabled. Set AI_ENABLED=true for this internal research run.")
     if not settings.gemini_api_key:
