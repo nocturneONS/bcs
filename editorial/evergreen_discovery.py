@@ -1,216 +1,214 @@
-"""Evergreen tennis topic discovery from openly licensed Wikipedia text.
-
-Wikipedia is a starting point for research, not an authority for final claims.
-All candidate claims require independent corroboration and human review.
-"""
+"""Bounded tennis article discovery from six approved editorial publishers."""
 from __future__ import annotations
 
 import re
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
-from urllib.parse import quote
+from html.parser import HTMLParser
+from urllib.parse import urljoin, urlparse
 
 import httpx
 
-WIKIPEDIA_API = "https://en.wikipedia.org/w/api.php"
-WIKIPEDIA_LICENSE = "CC BY-SA 4.0"
-WIKIPEDIA_LICENSE_URL = "https://creativecommons.org/licenses/by-sa/4.0/"
-WIKIPEDIA_USER_AGENT = (
-    "BetterCourtSide/0.1 (evergreen tennis editorial research; "
-    "https://github.com/nocturneONS/bcs)"
-)
+USER_AGENT = "BetterCourtSide/0.1 (editorial research; https://github.com/nocturneONS/bcs)"
+MAX_BODY_BYTES = 1_000_000
+MAX_EXCERPT_CHARS = 2400
 
 
 @dataclass(frozen=True)
-class EvergreenSeed:
+class PublisherSource:
     id: str
-    topic: str
-    search_query: str
-    pillar: str
-    angle_prompt: str
+    name: str
+    allowed_hosts: tuple[str, ...]
+    feed_url: str | None = None
+    news_url: str | None = None
 
 
 @dataclass(frozen=True)
-class WikipediaEvidence:
-    page_title: str
+class SourceEvidence:
+    id: str
+    publisher: str
+    title: str
     url: str
-    extract: str
+    excerpt: str
+    published_at: str | None = None
 
 
-EVERGREEN_SEEDS = (
-    EvergreenSeed(
-        "scoring-origins",
-        "Why does tennis scoring go 15, 30 and 40?",
-        "tennis scoring system history origin 15 30 40",
-        "the_stories",
-        "Trace the origins of tennis scoring and separate documented history from popular theories.",
-    ),
-    EvergreenSeed(
-        "longest-match",
-        "What makes a tennis match the longest in history?",
-        "longest tennis match history Isner Mahut",
-        "the_numbers",
-        "Explain how tennis match length is measured and verify the best-documented record.",
-    ),
-    EvergreenSeed(
-        "wimbledon-grass",
-        "Why is Wimbledon still played on grass?",
-        "Wimbledon tennis grass court history",
-        "the_court",
-        "Explore the history and playing characteristics of grass courts without oversimplifying the surface.",
-    ),
-    EvergreenSeed(
-        "grand-slam-origins",
-        "How did tennis get its four Grand Slam tournaments?",
-        "Grand Slam tennis tournaments history origins",
-        "the_stories",
-        "Explain how the four majors developed and when the modern Grand Slam concept took shape.",
-    ),
-    EvergreenSeed(
-        "tiebreak",
-        "How did the tennis tie-break change the sport?",
-        "tennis tie-break history invention",
-        "the_inside_game",
-        "Trace the introduction and evolution of the tie-break, checking dates and rule changes.",
-    ),
-    EvergreenSeed(
-        "yellow-balls",
-        "Why are modern tennis balls yellow?",
-        "tennis ball colour yellow history",
-        "the_stories",
-        "Investigate the move to yellow balls and the broadcast and visibility reasons behind it.",
-    ),
-    EvergreenSeed(
-        "racket-evolution",
-        "How did tennis rackets transform the modern game?",
-        "tennis racket technology history wood graphite",
-        "the_inside_game",
-        "Show the equipment timeline and verify what changed in materials, size and playing style.",
-    ),
-    EvergreenSeed(
-        "davis-cup",
-        "How did the Davis Cup become a global tennis competition?",
-        "Davis Cup history origin tennis",
-        "the_stories",
-        "Tell the competition's origin story and verify key format changes over time.",
-    ),
-    EvergreenSeed(
-        "olympic-tennis",
-        "Why did tennis disappear from and return to the Olympics?",
-        "tennis at the Olympic Games history",
-        "the_stories",
-        "Explain tennis's Olympic timeline and distinguish official events from demonstrations.",
-    ),
-    EvergreenSeed(
-        "clay-courts",
-        "Why does clay-court tennis look and play so differently?",
-        "clay court tennis history characteristics",
-        "the_court",
-        "Explain surface construction, movement and tactics with sourced comparisons.",
-    ),
-    EvergreenSeed(
-        "serve-evolution",
-        "How has the tennis serve evolved?",
-        "tennis serve history evolution technique",
-        "the_inside_game",
-        "Trace changes in serving technique and equipment; do not repeat speed records without primary evidence.",
-    ),
-    EvergreenSeed(
-        "tennis-rivalries",
-        "What turns a tennis rivalry into sporting history?",
-        "famous tennis rivalries history",
-        "the_rivalries",
-        "Build a rivalry explainer around verified meetings, context and contrasting playing styles.",
-    ),
+PUBLISHER_SOURCES = (
+    PublisherSource("bbc-sport", "BBC Sport", ("bbc.co.uk", "bbc.com", "bbci.co.uk"),
+                    feed_url="https://feeds.bbci.co.uk/sport/tennis/rss.xml"),
+    PublisherSource("espn-tennis", "ESPN Tennis", ("espn.com",),
+                    feed_url="https://www.espn.com/espn/rss/tennis/news"),
+    PublisherSource("the-guardian", "The Guardian", ("theguardian.com",),
+                    feed_url="https://www.theguardian.com/sport/tennis/rss"),
+    PublisherSource("us-open", "US Open", ("usopen.org",),
+                    news_url="https://www.usopen.org/en_US/news/index.html"),
+    PublisherSource("wimbledon", "Wimbledon", ("wimbledon.com",),
+                    news_url="https://www.wimbledon.com/en_GB/news/index.html"),
+    PublisherSource("roland-garros", "Roland-Garros", ("rolandgarros.com",),
+                    news_url="https://www.rolandgarros.com/en-us/news"),
 )
 
 
-def _slug(value: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", value.casefold()).strip("-")[:60]
+def _clean(value: str) -> str:
+    return re.sub(r"\s+", " ", value or "").strip()
 
 
-def _get_json(client: httpx.Client, params: dict[str, str]) -> dict:
-    response = client.get(WIKIPEDIA_API, params=params)
-    response.raise_for_status()
-    payload = response.json()
-    if not isinstance(payload, dict):
-        raise ValueError("Wikipedia API returned an unexpected response.")
-    return payload
-
-
-def search_wikipedia(
-    client: httpx.Client, query: str, *, limit: int = 3
-) -> list[WikipediaEvidence]:
-    """Find relevant Wikipedia pages and return short plain-text introductions."""
-    search_payload = _get_json(
-        client,
-        {
-            "action": "query",
-            "list": "search",
-            "srsearch": query,
-            "srlimit": str(limit),
-            "format": "json",
-            "utf8": "1",
-        },
+def _host_allowed(url: str, source: PublisherSource) -> bool:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    return parsed.scheme == "https" and any(
+        host == allowed or host.endswith("." + allowed)
+        for allowed in source.allowed_hosts
     )
-    results = search_payload.get("query", {}).get("search", [])
-    evidence: list[WikipediaEvidence] = []
-    for result in results:
-        title = str(result.get("title") or "").strip()
-        if not title:
+
+
+def _body(response: httpx.Response) -> str:
+    return response.content[:MAX_BODY_BYTES].decode(
+        response.encoding or "utf-8", errors="replace"
+    )
+
+
+class _Links(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.links = []
+        self.href = None
+        self.text = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "a":
+            self.href = dict(attrs).get("href")
+            self.text = []
+
+    def handle_data(self, data):
+        if self.href is not None:
+            self.text.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self.href is not None:
+            title = _clean(" ".join(self.text))
+            if self.href and len(title) >= 18:
+                self.links.append((self.href, title))
+            self.href, self.text = None, []
+
+
+class _Excerpt(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.description = ""
+        self.paragraphs = []
+        self.in_p = False
+        self.current = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = {k.lower(): v or "" for k, v in attrs}
+        if tag.lower() == "meta":
+            key = (attrs.get("property") or attrs.get("name")).lower()
+            if key in {"og:description", "description"} and not self.description:
+                self.description = _clean(attrs.get("content", ""))
+        elif tag.lower() == "p":
+            self.in_p, self.current = True, []
+
+    def handle_data(self, data):
+        if self.in_p:
+            self.current.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "p" and self.in_p:
+            value = _clean(" ".join(self.current))
+            if len(value) >= 70:
+                self.paragraphs.append(value)
+            self.in_p, self.current = False, []
+
+
+def _rss(source: PublisherSource, body: str) -> list[SourceEvidence]:
+    root = ET.fromstring(body)
+    output = []
+    for node in root.iter():
+        if node.tag.rsplit("}", 1)[-1].lower() not in {"item", "entry"}:
             continue
-        page_payload = _get_json(
-            client,
-            {
-                "action": "query",
-                "prop": "extracts|info",
-                "explaintext": "1",
-                "exintro": "1",
-                "inprop": "url",
-                "redirects": "1",
-                "titles": title,
-                "format": "json",
-                "utf8": "1",
-            },
-        )
-        pages = page_payload.get("query", {}).get("pages", {})
-        page = next(iter(pages.values()), {})
-        extract = re.sub(r"\s+", " ", str(page.get("extract") or "")).strip()
-        url = str(page.get("fullurl") or "")
-        if not url:
-            url = "https://en.wikipedia.org/wiki/" + quote(title.replace(" ", "_"), safe="()_")
-        if not url.startswith("https://en.wikipedia.org/wiki/") or len(extract) < 80:
+        fields = {}
+        for child in list(node):
+            key = child.tag.rsplit("}", 1)[-1].lower()
+            value = child.attrib.get("href", "") if key == "link" else "".join(child.itertext())
+            if key not in fields and value:
+                fields[key] = _clean(value)
+        title, url = fields.get("title", ""), fields.get("link", "")
+        excerpt = fields.get("description") or fields.get("summary") or fields.get("content", "")
+        if title and url and _host_allowed(url, source):
+            output.append(SourceEvidence(
+                source.id, source.name, title[:240], url,
+                excerpt[:MAX_EXCERPT_CHARS],
+                fields.get("pubdate") or fields.get("published") or fields.get("updated"),
+            ))
+    return output
+
+
+def _official_index(source: PublisherSource, body: str) -> list[SourceEvidence]:
+    parser = _Links()
+    parser.feed(body)
+    output = []
+    for href, title in parser.links:
+        url = urljoin(source.news_url or "", href)
+        path = urlparse(url).path.lower()
+        if not _host_allowed(url, source):
             continue
-        evidence.append(
-            WikipediaEvidence(
-                page_title=str(page.get("title") or title),
-                url=url,
-                extract=extract[:5000],
-            )
-        )
-    return evidence
+        if not any(part in path for part in ("/news/", "/article/", "/articles/")):
+            continue
+        output.append(SourceEvidence(source.id, source.name, title[:240], url, ""))
+    return output
+
+
+def _enrich(client: httpx.Client, source: PublisherSource, item: SourceEvidence) -> SourceEvidence:
+    if len(item.excerpt) >= 100:
+        return item
+    response = client.get(item.url, headers={"Accept": "text/html"})
+    response.raise_for_status()
+    if "text/html" not in response.headers.get("content-type", "").lower():
+        return item
+    parser = _Excerpt()
+    parser.feed(_body(response))
+    excerpt = parser.description or " ".join(parser.paragraphs[:3])
+    return SourceEvidence(item.id, item.publisher, item.title, item.url,
+                          excerpt[:MAX_EXCERPT_CHARS], item.published_at)
+
+
+def _fetch(client: httpx.Client, source: PublisherSource, per_source: int) -> list[SourceEvidence]:
+    if source.feed_url:
+        response = client.get(source.feed_url)
+        response.raise_for_status()
+        return _rss(source, _body(response))[:per_source]
+    response = client.get(source.news_url or "", headers={"Accept": "text/html"})
+    response.raise_for_status()
+    if "text/html" not in response.headers.get("content-type", "").lower():
+        return []
+    links = _official_index(source, _body(response))[:per_source]
+    result = []
+    for item in links:
+        try:
+            result.append(_enrich(client, source, item))
+        except (httpx.HTTPError, ValueError):
+            result.append(item)
+    return result
 
 
 def discover_evergreen_sources(
-    client: httpx.Client, *, limit: int = 12
-) -> list[tuple[EvergreenSeed, WikipediaEvidence]]:
-    """Resolve the curated evergreen idea bank to Wikipedia research pages."""
-    if not 1 <= limit <= len(EVERGREEN_SEEDS):
-        raise ValueError(f"limit must be between 1 and {len(EVERGREEN_SEEDS)}")
-    output: list[tuple[EvergreenSeed, WikipediaEvidence]] = []
-    seen_urls: set[str] = set()
-    for seed in EVERGREEN_SEEDS[:limit]:
-        candidates = search_wikipedia(client, seed.search_query, limit=3)
-        if not candidates:
-            continue
-        evidence = candidates[0]
-        if evidence.url in seen_urls:
-            # Try another result before dropping a seed that resolved to a duplicate.
-            evidence = next(
-                (candidate for candidate in candidates[1:] if candidate.url not in seen_urls),
-                None,
-            )
-        if evidence is None:
-            continue
-        seen_urls.add(evidence.url)
-        output.append((seed, evidence))
-    return output
+    client: httpx.Client, *, limit: int = 12, per_source: int = 3
+) -> tuple[list[SourceEvidence], list[str]]:
+    """Try each publisher independently; one failure never blocks the others."""
+    if not 1 <= limit <= 30:
+        raise ValueError("limit must be between 1 and 30")
+    if not 1 <= per_source <= 5:
+        raise ValueError("per_source must be between 1 and 5")
+    results, errors, seen = [], [], set()
+    for source in PUBLISHER_SOURCES:
+        try:
+            print(f"Checking {source.name}...", flush=True)
+            for item in _fetch(client, source, per_source):
+                if item.url not in seen:
+                    seen.add(item.url)
+                    results.append(item)
+        except (httpx.HTTPError, ET.ParseError, ValueError) as exc:
+            errors.append(f"{source.name}: {type(exc).__name__}: {str(exc)[:180]}")
+            print(f"Skipped {source.name}: {type(exc).__name__}", flush=True)
+    return results[:limit], errors
