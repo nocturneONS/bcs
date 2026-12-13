@@ -7,6 +7,7 @@ from pathlib import Path
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 
+from app.settings import settings
 from platforms.youtube.oauth import YOUTUBE_SCOPES
 
 
@@ -14,12 +15,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--client-secrets",
-        default="client_secret.json",
+        default=settings.youtube_client_secrets_file,
         help="OAuth Desktop App JSON downloaded from Google Cloud Console.",
     )
     parser.add_argument(
         "--token-output",
-        default=".secrets/youtube-token.json",
+        default=settings.youtube_token_path,
         help="Local token path; this file is git-ignored.",
     )
     parser.add_argument("--port", type=int, default=8765)
@@ -56,6 +57,12 @@ def main() -> None:
     ).execute()
 
     channels = response.get("items", [])
+    expected_handle = settings.youtube_expected_channel_handle.casefold()
+    matches = [
+        channel for channel in channels
+        if channel.get("snippet", {}).get("customUrl", "").casefold() == expected_handle
+    ]
+
     print("\nChannels visible to this OAuth identity:")
     for channel in channels:
         snippet = channel.get("snippet", {})
@@ -65,9 +72,18 @@ def main() -> None:
             f"{channel.get('id')} | subscribers={statistics.get('subscriberCount', 'hidden')}"
         )
 
-    if not channels:
-        print("WARNING: Google returned no channels. Do not enable publishing.")
-    elif len(channels) > 1:
+    if len(matches) == 1:
+        print(
+            f"\nVerified expected handle {settings.youtube_expected_channel_handle}: "
+            f"{matches[0].get('id')}"
+        )
+    else:
+        print(
+            f"\nWARNING: Expected handle {settings.youtube_expected_channel_handle} "
+            f"matched {len(matches)} channels. Do not enable uploads until identity is confirmed."
+        )
+
+    if len(channels) > 1:
         print(
             "WARNING: Multiple channels were returned. Confirm the Brand Account/channel "
             "identity before enabling uploads."
