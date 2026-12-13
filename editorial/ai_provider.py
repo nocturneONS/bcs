@@ -202,12 +202,21 @@ class GeminiFreeProvider:
         # Some model responses wrap valid JSON in Markdown fences despite
         # responseMimeType=application/json. Accept that harmless presentation.
         normalized_text = generated_text.strip()
-        if normalized_text.startswith("```"):
-            normalized_text = normalized_text.split("\n", 1)[-1]
-            if normalized_text.rstrip().endswith("```"):
-                normalized_text = normalized_text.rstrip()[:-3].strip()
-            if normalized_text.lower().startswith("json\n"):
-                normalized_text = normalized_text[5:].strip()
+        if "```" in normalized_text:
+            fence_start = normalized_text.find("```")
+            content_start = normalized_text.find("\n", fence_start)
+            fence_end = normalized_text.find("```", content_start + 1)
+            if content_start >= 0:
+                normalized_text = normalized_text[
+                    content_start + 1 : fence_end if fence_end >= 0 else None
+                ].strip()
+                if normalized_text.lower().startswith("json\n"):
+                    normalized_text = normalized_text[5:].strip()
+        elif not normalized_text.startswith("{"):
+            json_start = normalized_text.find("{")
+            json_end = normalized_text.rfind("}")
+            if json_start >= 0 and json_end > json_start:
+                normalized_text = normalized_text[json_start : json_end + 1]
 
         try:
             result = ResearchAssistResult.model_validate_json(normalized_text)
