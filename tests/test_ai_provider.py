@@ -220,7 +220,7 @@ def test_accepts_fenced_json_and_enforces_human_review():
             json={
                 "candidates": [{
                     "content": {
-                        "parts": [{"text": "Here is the JSON:\\n```json\\n" + json.dumps(output) + "\\n```"}]
+                        "parts": [{"text": "Here is the JSON:\n```json\n" + json.dumps(output) + "\n```"}]
                     }
                 }]
             },
