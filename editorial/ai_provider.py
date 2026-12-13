@@ -89,9 +89,9 @@ class GeminiFreeProvider:
             "statement, source_ids, confidence (low/medium/high), verification_questions. "
             "Every claim must cite one or more supplied source IDs. If the excerpts do not "
             "support a useful factual claim, return an empty candidate_claims list. "
-            "Always set human_review_required to true.\\n\\n"
-            f"TOPIC:\\n{request.topic}\\n\\n"
-            f"SOURCE EXCERPTS (JSON):\\n{json.dumps(source_payload, ensure_ascii=False)}"
+            "Always set human_review_required to true.\n\n"
+            f"TOPIC:\n{request.topic}\n\n"
+            f"SOURCE EXCERPTS (JSON):\n{json.dumps(source_payload, ensure_ascii=False)}"
         )
         payload = {
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
