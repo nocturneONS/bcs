@@ -70,7 +70,7 @@ async def upsert_shortlist(topics: list[dict[str, Any]]) -> list[dict[str, Any]]
                 row = await connection.fetchrow(
                     """
                     INSERT INTO editorial_topic_records (
-                        id, topic_key, title, publisher, source_url, published_at,
+                        id, topic_key, title, publisher, source_url, source_published_at,
                         suggested_pillar, suggested_angle, hook_prompt, story_direction,
                         triage_score, priority, duplicate_group, duplicate_count,
                         research, editorial_status, fact_check_status, rights_status,
@@ -84,7 +84,7 @@ async def upsert_shortlist(topics: list[dict[str, Any]]) -> list[dict[str, Any]]
                         title = EXCLUDED.title,
                         publisher = EXCLUDED.publisher,
                         source_url = EXCLUDED.source_url,
-                        published_at = COALESCE(EXCLUDED.published_at, editorial_topic_records.published_at),
+                        source_published_at = COALESCE(EXCLUDED.source_published_at, editorial_topic_records.source_published_at),
                         suggested_pillar = EXCLUDED.suggested_pillar,
                         suggested_angle = EXCLUDED.suggested_angle,
                         hook_prompt = EXCLUDED.hook_prompt,
@@ -185,10 +185,33 @@ async def record_decision(
     pool = await _get_pool()
     async with pool.acquire() as connection:
         async with connection.transaction():
+            current = await connection.fetchrow(
+                """
+                SELECT id, fact_check_status, rights_status, approval_status
+                FROM editorial_topic_records WHERE id = $1
+                """,
+                topic_id,
+            )
+            if current is None:
+                return None
+            if action == "approve" and (
+                current["fact_check_status"] != "verified"
+                or current["rights_status"] != "cleared"
+            ):
+                raise ValueError("Approval requires verified facts and cleared media rights.")
+            if action == "mark_published" and (
+                current["fact_check_status"] != "verified"
+                or current["rights_status"] != "cleared"
+                or current["approval_status"] != "approved"
+            ):
+                raise ValueError(
+                    "Publication can only be recorded after fact-check, rights clearance and human approval."
+                )
             row = await connection.fetchrow(
                 f"""
                 UPDATE editorial_topic_records
                 SET {field} = $2,
+                    editorial_status = CASE WHEN $4::text = 'mark_published' THEN 'published' ELSE editorial_status END,
                     decision_notes = CASE WHEN $3::text IS NULL THEN decision_notes ELSE $3 END,
                     selected_at = CASE WHEN $4::text = 'select' THEN COALESCE(selected_at, NOW()) ELSE selected_at END,
                     published_at = CASE WHEN $4::text = 'mark_published' THEN NOW() ELSE published_at END,
