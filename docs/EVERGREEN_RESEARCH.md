@@ -1,29 +1,30 @@
-# Evergreen tennis research pipeline
+# Tennis editorial research pipeline
 
-## Purpose
+## Primary research sources
 
-BetterCourtSide is not dependent on live ATP/WTA news. The primary editorial lane is evergreen short-form tennis content: tennis history, records and statistical questions, rivalries, player journeys, equipment and rules, court surfaces, and unusual tennis facts.
+The evergreen research runner now discovers tennis articles from the six requested publishers:
 
-The first working discovery source is the English Wikipedia API. It supplies short article introductions under its article-text licensing terms. Gemini turns those bounded excerpts into research notes and candidate claims linked to source IDs. The system proposes topics for the Editorial Desk; it does not treat AI claims as verified facts.
+- BBC Sport — tennis RSS feed;
+- ESPN Tennis — tennis RSS feed;
+- The Guardian — tennis RSS feed;
+- US Open — official news index;
+- Wimbledon — official news index;
+- Roland-Garros — official news index.
 
-## Current curated topic bank
+The runner does not use Wikipedia as its discovery source. RSS feeds are used for BBC, ESPN and The Guardian. For the three Grand Slam organizers, it reads the official news index, follows only article links on the publisher's own HTTPS host, and extracts a short description when available.
 
-The first set of research prompts includes:
+Each source is isolated: a timeout, malformed feed or HTTP error at one publisher is recorded and does not stop the other five. Network timeouts are bounded; the runner prints progress while checking publishers and while Gemini processes each article. Gemini requests run with a small concurrency limit rather than one-by-one.
 
-- why tennis scoring uses 15, 30 and 40;
-- the longest matches in tennis history;
-- why Wimbledon is played on grass;
-- how the four Grand Slam tournaments developed;
-- how the tie-break changed tennis;
-- why modern tennis balls are yellow;
-- how racket materials changed the game;
-- the origins of the Davis Cup;
-- tennis's Olympic history;
-- why clay-court tennis plays differently;
-- the evolution of the serve;
-- what makes a tennis rivalry historically important.
+## What the pipeline does
 
-These are editorial prompts, not pre-verified claims. The runner resolves each prompt to a Wikipedia article, extracts a bounded plain-text introduction and asks the configured Gemini model for a research angle, summary, candidate claims and missing information.
+1. Reads article leads from the six approved publisher sources.
+2. Keeps a short article excerpt and source URL for internal research context.
+3. Sends each usable excerpt to the configured Gemini model.
+4. Produces a research summary, candidate claims and missing-information questions.
+5. Scores and deduplicates proposals against the editorial history.
+6. Saves a report and optionally syncs only the shortlist to the Editorial Desk.
+
+These are mostly editorial/news leads rather than an exhaustive historical database. For evergreen explainers about scoring, rules, rivalries, records and tennis history, use publisher material as corroboration and topic inspiration; do not assume a recent article alone establishes a historical claim.
 
 ## Run locally
 
@@ -47,31 +48,27 @@ The first command creates .cache/evergreen-tennis-research.json. The second pers
 
 Options:
 
-- --limit 1..12 controls how many curated topics are researched.
+- --limit 1..30 controls how many article leads are researched.
 - --selection-limit 1..20 controls the maximum number proposed for the review queue.
 - --api-history excludes topics already selected or published in the BCS editorial history.
 - --output PATH changes the report destination.
 
 The workflow requires AI_ENABLED=true and GEMINI_API_KEY. It uses the existing allowlisted Gemini provider; no paid-model fallback is configured.
 
-## Evidence and licensing rules
+## Evidence, copyright and rights
 
-- Wikipedia is a discovery and research starting point, not the sole authority for publishable claims.
-- The report records the page URL and the CC BY-SA 4.0 article-text license reference. Confirm the current license and attribution requirements on each source page.
-- Adaptations of CC BY-SA text may carry share-alike obligations. Preserve attribution and license information when using or adapting text.
-- The article-text license does not grant rights to photographs, videos, logos or other embedded media.
-- Independently corroborate factual claims with suitable primary or reputable secondary sources before script approval.
-- The Editorial Desk leaves rights_status=not_assessed, fact_check_status=pending_human_fact_check and approval_status=not_approved. The research process never clears rights or approves a topic automatically.
+- Publisher feeds and news indexes are discovery sources, not blanket content licenses.
+- The report retains the original publisher, title and article URL for attribution and later review.
+- Article excerpts are bounded and intended only as internal research context. Do not republish article text or close paraphrases without checking the publisher's terms and obtaining any required permission.
+- No permission to reuse photographs, match footage, video, logos or other media is implied.
+- Independently corroborate factual claims with suitable primary sources or reputable independent reporting before script approval.
+- The Editorial Desk leaves rights status unassessed, fact-check status pending and approval status not approved. Research never clears rights or approves a topic automatically.
 
 ## Statistics from the PREDYKTOR archive
 
-BCS already has a read-only connector for annual PREDYKTOR CSVs and can aggregate player form, surface splits, season records and match statistics. However, the current source registry explicitly blocks commercial publication and derived-statistics use for ATP, TDI, TNS, WTA API exports and legacy rows because provenance and licensing are not yet established.
+BCS has a read-only connector for annual PREDYKTOR CSVs and can aggregate player form, surface splits, season records and match statistics. However, the source registry blocks commercial publication and derived-statistics use for ATP, TDI, TNS, WTA API exports and legacy rows because provenance and licensing are not yet established.
 
-Therefore, the evergreen runner does not publish or ingest numerical claims from those archives. Statistical short ideas can be planned, but any actual archive-derived number remains blocked until its source provider and commercial derived-data rights are cleared. Do not interpret access to a CSV or the ability to calculate a statistic as a license to publish it commercially.
-
-## ATP/WTA news
-
-The ATP/WTA news workflow remains available as an optional research lane. A 403 response from ATP must not block the evergreen workflow. Do not add bypasses, proxy rotation or scraping workarounds for a blocked site.
+Therefore, the evergreen runner does not ingest numerical claims from those archives. Statistical short ideas can be planned, but any archive-derived number remains blocked until its provider and commercial derived-data rights are cleared.
 
 ## Safety and publishing
 
