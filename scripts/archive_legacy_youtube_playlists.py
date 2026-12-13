@@ -9,7 +9,6 @@ from app.settings import settings
 from platforms.youtube.channel_management import (
     YouTubePlaylist,
     list_channel_playlists,
-    make_playlists_private,
 )
 from platforms.youtube.oauth import build_youtube_data_service
 
@@ -150,6 +149,7 @@ def main() -> None:
         }, indent=2, ensure_ascii=False))
         return
 
+    result = make_playlists_private(youtube, selected)
     # YouTube update calls returned success, but the prior post-update inventory was
     # inconsistent. Verify exact playlist resources individually; do not infer success
     # from the update response alone.
