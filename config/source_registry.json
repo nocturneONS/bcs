@@ -63,18 +63,6 @@
       "terms_url": "",
       "notes": "Original acquisition source and license must be documented. Do not assume repository ownership implies rights to the underlying data."
     },
-    "WIKIPEDIA": {
-      "source_id": "wikipedia_evergreen_research",
-      "name": "Wikipedia article text for evergreen tennis research",
-      "origin": "English Wikipedia MediaWiki API; each page must be checked for its current license and attribution details.",
-      "origin_url": "https://en.wikipedia.org/",
-      "rights_status": "review_required",
-      "commercial_publication_allowed": false,
-      "commercial_derived_statistics_allowed": false,
-      "terms_url": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "license": "CC BY-SA 4.0",
-      "notes": "Article text is generally available under CC BY-SA 4.0 subject to attribution and share-alike requirements. Page-level exceptions and third-party media must be checked separately. Do not reuse embedded images/video based on the article-text license."
-    },
     "UNKNOWN": {
       "source_id": "unknown_source",
       "name": "Unknown or missing data provider",
@@ -88,19 +76,67 @@
     }
   },
   "news_sources": {
-    "ATP_NEWS": {
-      "url": "https://www.atptour.com/en/news",
-      "intended_use": "optional topic discovery and factual cross-checking",
+    "BBC_SPORT": {
+      "url": "https://feeds.bbci.co.uk/sport/tennis/rss.xml",
+      "publisher_url": "https://www.bbc.co.uk/sport/tennis",
+      "intended_use": "bounded article discovery and internal fact research",
       "full_article_republication_allowed": false,
       "media_reuse_allowed": false,
-      "status": "metadata_and_link_only_pending_terms_review"
+      "status": "discovery_only_terms_review_required"
+    },
+    "ESPN_TENNIS": {
+      "url": "https://www.espn.com/espn/rss/tennis/news",
+      "publisher_url": "https://www.espn.com/tennis",
+      "intended_use": "bounded article discovery and internal fact research",
+      "full_article_republication_allowed": false,
+      "media_reuse_allowed": false,
+      "status": "discovery_only_terms_review_required"
+    },
+    "THE_GUARDIAN": {
+      "url": "https://www.theguardian.com/sport/tennis/rss",
+      "publisher_url": "https://www.theguardian.com/sport/tennis",
+      "intended_use": "bounded article discovery and internal fact research",
+      "full_article_republication_allowed": false,
+      "media_reuse_allowed": false,
+      "status": "discovery_only_terms_review_required"
+    },
+    "US_OPEN": {
+      "url": "https://www.usopen.org/en_US/news/index.html",
+      "publisher_url": "https://www.usopen.org/",
+      "intended_use": "official news-index discovery and internal fact research",
+      "full_article_republication_allowed": false,
+      "media_reuse_allowed": false,
+      "status": "discovery_only_terms_review_required"
+    },
+    "WIMBLEDON": {
+      "url": "https://www.wimbledon.com/en_GB/news/index.html",
+      "publisher_url": "https://www.wimbledon.com/",
+      "intended_use": "official news-index discovery and internal fact research",
+      "full_article_republication_allowed": false,
+      "media_reuse_allowed": false,
+      "status": "discovery_only_terms_review_required"
+    },
+    "ROLAND_GARROS": {
+      "url": "https://www.rolandgarros.com/en-us/news",
+      "publisher_url": "https://www.rolandgarros.com/",
+      "intended_use": "official news-index discovery and internal fact research",
+      "full_article_republication_allowed": false,
+      "media_reuse_allowed": false,
+      "status": "discovery_only_terms_review_required"
+    },
+    "ATP_NEWS": {
+      "url": "https://www.atptour.com/en/news",
+      "intended_use": "disabled optional source after access issues",
+      "full_article_republication_allowed": false,
+      "media_reuse_allowed": false,
+      "status": "disabled_after_access_issues"
     },
     "WTA_NEWS": {
       "url": "https://www.wtatennis.com/news",
-      "intended_use": "optional topic discovery and factual cross-checking",
+      "intended_use": "not in current primary source set",
       "full_article_republication_allowed": false,
       "media_reuse_allowed": false,
-      "status": "metadata_and_link_only_pending_terms_review"
+      "status": "not_in_current_primary_source_set"
     }
   }
 }
