@@ -1,0 +1,39 @@
+name: Discover official tennis news
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit_per_provider:
+        description: Maximum number of headlines per official tour
+        required: true
+        default: "30"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install package
+        run: |
+          python -m pip install --upgrade pip
+          pip install .
+      - name: Discover ATP and WTA headlines
+        run: |
+          python scripts/discover_tennis_news.py \
+            --limit-per-provider "${{ inputs.limit_per_provider }}" \
+            --output .cache/tennis-news-leads.json
+      - name: Upload discovery report
+        uses: actions/upload-artifact@v4
+        with:
+          name: official-tennis-news-leads
+          path: .cache/tennis-news-leads.json
+          retention-days: 14
