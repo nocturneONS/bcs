@@ -101,3 +101,29 @@ def test_only_allowlisted_free_models_are_accepted():
 def test_api_key_is_required():
     with pytest.raises(ValueError, match="API key"):
         GeminiFreeProvider(api_key=" ")
+
+
+
+def test_http_errors_report_status_without_exposing_api_key():
+    def handler(request):
+        return httpx.Response(
+            403,
+            json={
+                "error": {
+                    "code": 403,
+                    "status": "PERMISSION_DENIED",
+                    "message": "API key does not have permission",
+                }
+            },
+            request=request,
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = GeminiFreeProvider(api_key="secret-test-key", client=client)
+            await provider.assist_research(make_request())
+
+    with pytest.raises(AIProviderError, match="HTTP 403") as exc:
+        asyncio.run(run())
+    assert "PERMISSION_DENIED" in str(exc.value)
+    assert "secret-test-key" not in str(exc.value)
