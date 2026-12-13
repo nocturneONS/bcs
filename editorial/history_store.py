@@ -139,7 +139,7 @@ async def list_topics(*, status: str | None = None, limit: int = 50) -> list[dic
     async with pool.acquire() as connection:
         rows = await connection.fetch(
             """
-            SELECT id, topic_key, title, publisher, source_url, published_at,
+            SELECT id, topic_key, title, publisher, source_url, source_published_at,
                    suggested_pillar, suggested_angle, hook_prompt, story_direction,
                    triage_score, priority, duplicate_group, duplicate_count,
                    editorial_status, fact_check_status, rights_status,
