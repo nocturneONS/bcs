@@ -47,6 +47,8 @@ def test_ingest_shortlist_persists_proposals_without_approval(monkeypatch):
         assert topics[0]["suggested_pillar"] == "the_stories"
         assert topics[0]["source_license"] == "CC BY-SA 4.0"
         assert topics[0]["attribution_required"] is True
+        assert topics[0]["research_summary"] == "A concise source-linked research summary."
+        assert topics[0]["candidate_claims"][0]["source_ids"] == ["wiki-source"]
         return saved
 
     monkeypatch.setattr(main, "upsert_shortlist", fake_upsert)
@@ -61,6 +63,13 @@ def test_ingest_shortlist_persists_proposals_without_approval(monkeypatch):
             "source_license": "CC BY-SA 4.0",
             "source_license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
             "attribution_required": True,
+            "research_summary": "A concise source-linked research summary.",
+            "candidate_claims": [{
+                "statement": "A candidate claim that needs independent verification.",
+                "source_ids": ["wiki-source"],
+                "confidence": "medium",
+                "verification_questions": ["Can a primary source confirm this?"],
+            }],
         }]},
     )
 
