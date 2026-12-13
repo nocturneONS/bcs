@@ -1,5 +1,4 @@
 import csv
-import unicodedata
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 
