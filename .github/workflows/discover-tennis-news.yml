@@ -7,7 +7,7 @@ on:
         description: Maximum number of headlines per official tour
         required: true
         default: "30"
-        type: string
+        type: number
 
 permissions:
   contents: read
