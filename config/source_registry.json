@@ -1,0 +1,95 @@
+{
+  "registry_version": 1,
+  "last_reviewed": "2026-12-13",
+  "policy": {
+    "default_rights_status": "unknown",
+    "commercial_publication_requires_explicit_approval": true,
+    "commercial_derived_statistics_require_explicit_approval": true,
+    "unknown_or_missing_provenance_is_blocked": true,
+    "technical_access_does_not_imply_a_content_license": true
+  },
+  "providers": {
+    "ATP": {
+      "source_id": "atp_tour_results",
+      "name": "ATP Tour results fallback",
+      "origin": "Predyktor scripts/archive_atp_fallback.py; source_provider is set to ATP.",
+      "origin_url": "https://www.atptour.com/",
+      "rights_status": "pending_review",
+      "commercial_publication_allowed": false,
+      "commercial_derived_statistics_allowed": false,
+      "terms_url": "https://www.atptour.com/en/terms-and-conditions",
+      "notes": "The importer indicates ATP Tour results as the source. Written permission and scope of derived-data use must be confirmed before commercial publishing."
+    },
+    "TDI": {
+      "source_id": "tennis_data_results",
+      "name": "TennisData results service",
+      "origin": "Predyktor scripts/archive_atp_results_tdi.py; endpoint root is results.tennisdata.com.",
+      "origin_url": "https://results.tennisdata.com/",
+      "rights_status": "pending_review",
+      "commercial_publication_allowed": false,
+      "commercial_derived_statistics_allowed": false,
+      "terms_url": "",
+      "notes": "Provider attribution is present in ATP annual archive rows. Applicable license, automated-access rights and commercial derived-statistics rights have not been verified."
+    },
+    "TNS": {
+      "source_id": "tennis_score_service",
+      "name": "Tennis score service (TNS)",
+      "origin": "Predyktor scripts/archive_atp_results_tns.py; endpoint root is gettennisscore.com/v2/public/results.",
+      "origin_url": "https://gettennisscore.com/",
+      "rights_status": "pending_review",
+      "commercial_publication_allowed": false,
+      "commercial_derived_statistics_allowed": false,
+      "terms_url": "",
+      "notes": "Provider attribution is present in ATP annual archive rows. Applicable terms and commercial content rights have not been verified."
+    },
+    "WTA_API_UNATTRIBUTED": {
+      "source_id": "wta_api_export_unattributed",
+      "name": "WTA API export with missing row-level provider attribution",
+      "origin": "Predyktor scripts/archive_wta_results_api.py targets api.wtatennis.com/tennis; source_provider is blank in the inspected WTA annual CSV.",
+      "origin_url": "https://api.wtatennis.com/tennis",
+      "rights_status": "provenance_incomplete",
+      "commercial_publication_allowed": false,
+      "commercial_derived_statistics_allowed": false,
+      "terms_url": "https://www.wtatennis.com/terms-and-conditions",
+      "notes": "Importer-level origin is inferred from the exporter script, not recorded on each row. This is not a license grant."
+    },
+    "LEGACY_UNATTRIBUTED": {
+      "source_id": "legacy_archive_unattributed",
+      "name": "Legacy ATP/WTA/Challenger/Qualifying CSV archives",
+      "origin": "Predyktor archiwum/ folders. Files use the legacy match-results schema and do not contain a per-row source_provider field.",
+      "origin_url": "https://github.com/nocturneONS/predyktor/tree/main/archiwum",
+      "rights_status": "provenance_incomplete",
+      "commercial_publication_allowed": false,
+      "commercial_derived_statistics_allowed": false,
+      "terms_url": "",
+      "notes": "Original acquisition source and license must be documented. Do not assume repository ownership implies rights to the underlying data."
+    },
+    "UNKNOWN": {
+      "source_id": "unknown_source",
+      "name": "Unknown or missing data provider",
+      "origin": "A standardized archive row has no source_provider value and cannot be attributed to a known exporter.",
+      "origin_url": "",
+      "rights_status": "unknown",
+      "commercial_publication_allowed": false,
+      "commercial_derived_statistics_allowed": false,
+      "terms_url": "",
+      "notes": "Blocked from commercial use until the data origin and license are established."
+    }
+  },
+  "news_sources": {
+    "ATP_NEWS": {
+      "url": "https://www.atptour.com/en/news",
+      "intended_use": "topic discovery and factual cross-checking",
+      "full_article_republication_allowed": false,
+      "media_reuse_allowed": false,
+      "status": "metadata_and_link_only_pending_terms_review"
+    },
+    "WTA_NEWS": {
+      "url": "https://www.wtatennis.com/news",
+      "intended_use": "topic discovery and factual cross-checking",
+      "full_article_republication_allowed": false,
+      "media_reuse_allowed": false,
+      "status": "metadata_and_link_only_pending_terms_review"
+    }
+  }
+}

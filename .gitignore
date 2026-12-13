@@ -2,6 +2,7 @@
 .env.*
 !.env.example
 .secrets/
+.cache/
 client_secret*.json
 token*.json
 credentials*.json

@@ -14,6 +14,9 @@ class Settings(BaseSettings):
     youtube_token_path: str = ".secrets/youtube-token.json"
     youtube_token_json: str = ""
     youtube_expected_channel_handle: str = "@SprayLore"
+    predyktor_archive_repo: str = "nocturneONS/predyktor"
+    predyktor_archive_ref: str = "main"
+    predyktor_archive_cache_dir: str = ".cache/predyktor-archives"
 
 
 settings = Settings()
