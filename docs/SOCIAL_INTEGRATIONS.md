@@ -39,6 +39,16 @@ The command checks both the exact configured channel handle and channel ID. It c
 
 A manual GitHub Actions workflow is also available: YouTube legacy upload privacy archive. Its default run is dry-run only and uploads the audit JSON as an artifact. To apply the already-approved archival action, choose Apply and type @SprayLore exactly. The workflow never enables publishing flags. The repository secret named YOUTUBE_TOKEN_JSON must contain a newly authorized token with youtube.force-ssl.
 
+### Playlist visibility audit (read-only)
+
+Playlists are audited separately from uploads because changing video privacy does not change playlist privacy. Run:
+
+    python scripts/audit_youtube_playlists.py
+
+The report .cache/youtube-playlist-audit.json lists every playlist owned by the authenticated channel, including its ID, title, description, publication date, item count and privacy status, with totals by visibility. The command verifies the configured channel identity and paginates through the full `mine=true` playlist inventory. It is read-only: it does not call any playlist update endpoint and does not change playlist visibility, titles, descriptions, order or contents.
+
+The manual GitHub Actions workflow `YouTube playlist visibility audit` runs the same command and stores the JSON report as a 14-day artifact. It is dispatch-only and has no apply option.
+
 ## Instagram Reels
 
 The adapter uses Instagram Login (Instagram-only API) and graph.instagram.com. A Facebook Page is not required for this login model, but the Instagram account must be a professional Business or Creator account.
@@ -68,8 +78,9 @@ Publishing is blocked unless both PUBLISHING_ENABLED and INSTAGRAM_PUBLISHING_EN
 
 - [ ] Create/configure the Meta app and grant Instagram Login permissions.
 - [ ] Add Instagram user ID and long-lived access token to secret storage.
-- [ ] Re-authorize YouTube with the additional youtube.force-ssl scope.
-- [ ] Run the YouTube upload inventory and review the dry-run report.
-- [ ] Run the approved private-visibility archival command.
+- [x] Re-authorize YouTube with the additional youtube.force-ssl scope.
+- [x] Run the YouTube upload inventory and review the dry-run report.
+- [x] Run the approved private-visibility archival command; final API inventory reports zero eligible non-private uploads.
+- [ ] Run the separate read-only YouTube playlist visibility audit.
 - [ ] Run one Instagram account verification; publish only after separate approval of an actual post.
 - [ ] Complete platform metrics ingestion and dashboard.
