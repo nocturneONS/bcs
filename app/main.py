@@ -1,11 +1,16 @@
+from editorial.ai_provider import (
+    AIProviderError,
+    GeminiFreeProvider,
+    ResearchAssistRequest,
+)
 from editorial.drafting import build_editorial_draft
 from editorial.models import EditorialDraftRequest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 from app.settings import settings
 from archive_connector.client import load_sync_manifest
 
-app = FastAPI(title=settings.app_name, version="0.3.0")
+app = FastAPI(title=settings.app_name, version="0.4.0")
 
 
 @app.get("/health")
@@ -60,4 +65,46 @@ async def create_editorial_draft(request: EditorialDraftRequest) -> dict[str, ob
         **draft.model_dump(mode="json"),
         "generation_enabled": True,
         "publishing_enabled": settings.publishing_enabled,
+    }
+
+
+@app.get("/api/v1/editorial/ai/status")
+async def editorial_ai_status() -> dict[str, object]:
+    """Expose non-secret AI configuration and whether research assistance is available."""
+    return {
+        "enabled": settings.ai_enabled,
+        "provider": "google_gemini",
+        "model": settings.gemini_model,
+        "api_key_configured": bool(settings.gemini_api_key),
+        "mode": "free_model_allowlist_only",
+        "publishing_enabled": settings.publishing_enabled,
+    }
+
+
+@app.post("/api/v1/editorial/research-assist")
+async def editorial_research_assist(request: ResearchAssistRequest) -> dict[str, object]:
+    """Turn supplied excerpts into traceable candidate claims for human review."""
+    if not settings.ai_enabled:
+        raise HTTPException(status_code=503, detail="AI research assistance is disabled.")
+    if not settings.gemini_api_key:
+        raise HTTPException(status_code=503, detail="Gemini API key is not configured.")
+
+    try:
+        provider = GeminiFreeProvider(
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+            timeout_seconds=settings.gemini_request_timeout_seconds,
+        )
+        result = await provider.assist_research(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AIProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return {
+        **result.model_dump(mode="json"),
+        "editorial_status": "needs_human_review",
+        "fact_check_status": "pending_human_fact_check",
+        "publish_status": "not_queued",
+        "model": settings.gemini_model,
     }
