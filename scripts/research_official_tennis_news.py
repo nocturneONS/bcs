@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import time
+from itertools import zip_longest
 from dataclasses import asdict
 from pathlib import Path
 
@@ -28,7 +29,16 @@ async def build_research_report(max_leads: int) -> dict[str, object]:
     if not settings.gemini_api_key:
         raise RuntimeError("GEMINI_API_KEY is not configured.")
 
-    leads = discover_official_tennis_news(limit_per_provider=max_leads)
+    discovered = discover_official_tennis_news(limit_per_provider=max_leads)
+    atp_leads = [lead for lead in discovered if lead.publisher == "ATP Tour"]
+    wta_leads = [lead for lead in discovered if lead.publisher == "WTA"]
+    # Interleave publishers so ATP's longer listing cannot crowd WTA out.
+    leads = [
+        lead
+        for pair in zip_longest(atp_leads, wta_leads)
+        for lead in pair
+        if lead is not None
+    ][:max_leads]
     provider = GeminiFreeProvider(
         api_key=settings.gemini_api_key,
         model=settings.gemini_model,
