@@ -39,4 +39,4 @@ A metadata-only ATP/WTA discovery adapter is available:
 
 It fetches the official ATP Tour and WTA news listing pages, extracts structured article metadata or listing headline links, and writes `.cache/tennis-news-leads.json`. Each lead contains publisher, headline, official URL, optional publication date and discovery timestamp. It does not fetch article bodies, copy photographs/video, or treat a headline as verified fact. Every lead is for topic discovery only; factual claims must still be independently checked against reliable sources and recorded in an evidence pack. Only HTTPS URLs on the respective official tour domains are accepted.
 
-The discovery output is not yet persisted to PostgreSQL or connected to automatic script generation. It is an input to the next research/fact-check orchestration stage.
+Run the manual GitHub Actions workflow `Discover official tennis news` to generate the same JSON report as a 14-day artifact. The discovery output is not yet persisted to PostgreSQL or connected to automatic script generation. It is an input to the next research/fact-check orchestration stage.
