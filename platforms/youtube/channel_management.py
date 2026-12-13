@@ -52,6 +52,8 @@ class YouTubePlaylist:
     item_count: int
     description: str = ""
     published_at: str | None = None
+    default_language: str | None = None
+    localizations: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -143,14 +145,14 @@ def list_channel_uploads(youtube_service: Any) -> YouTubeUploadAudit:
 
 
 def list_channel_playlists(youtube_service: Any) -> YouTubePlaylistAudit:
-    """Read the authenticated channel's playlists and visibility without changing them."""
+    """Read playlist visibility and all metadata needed for a lossless privacy update."""
     channel = verify_expected_upload_channel(youtube_service)
     playlists: list[YouTubePlaylist] = []
     page_token: str | None = None
 
     while True:
         response = youtube_service.playlists().list(
-            part="snippet,status,contentDetails",
+            part="snippet,status,contentDetails,localizations",
             mine=True,
             maxResults=50,
             pageToken=page_token,
@@ -175,6 +177,8 @@ def list_channel_playlists(youtube_service: Any) -> YouTubePlaylistAudit:
                     item_count=item_count,
                     description=snippet.get("description", ""),
                     published_at=snippet.get("publishedAt"),
+                    default_language=snippet.get("defaultLanguage"),
+                    localizations=item.get("localizations", {}) or {},
                 )
             )
 
@@ -196,7 +200,7 @@ def make_playlists_private(
     youtube_service: Any,
     playlists: list[YouTubePlaylist],
 ) -> dict[str, list[dict[str, str]]]:
-    """Make only the supplied public/unlisted playlists private; continue after individual errors."""
+    """Make only supplied public/unlisted playlists private without overwriting metadata."""
     updated: list[dict[str, str]] = []
     skipped: list[dict[str, str]] = []
     failed: list[dict[str, str]] = []
@@ -218,12 +222,33 @@ def make_playlists_private(
             continue
 
         try:
-            response = youtube_service.playlists().update(
-                part="status",
-                body={
-                    "id": playlist.playlist_id,
-                    "status": {"privacyStatus": "private"},
+            body: dict[str, Any] = {
+                "id": playlist.playlist_id,
+                "snippet": {
+                    "title": playlist.title,
+                    "description": playlist.description,
                 },
+                "status": {"privacyStatus": "private"},
+            }
+            if playlist.default_language:
+                body["snippet"]["defaultLanguage"] = playlist.default_language
+
+            # YouTube requires snippet.title on playlist updates; description and
+            # defaultLanguage must be resubmitted to avoid clearing existing values.
+            # Existing localizations must also be included, and require defaultLanguage.
+            part = "snippet,status"
+            if playlist.localizations:
+                if not playlist.default_language:
+                    raise RuntimeError(
+                        "Playlist has localizations but no defaultLanguage; refusing "
+                        "to risk deleting localized metadata."
+                    )
+                body["localizations"] = playlist.localizations
+                part += ",localizations"
+
+            response = youtube_service.playlists().update(
+                part=part,
+                body=body,
             ).execute()
             resulting_status = response.get("status", {}).get("privacyStatus")
             if resulting_status != "private":

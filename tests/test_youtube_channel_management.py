@@ -63,6 +63,17 @@ class Playlists:
                         "title": "Public collection",
                         "description": "A public playlist",
                         "publishedAt": "2020-01-01T00:00:00Z",
+                        "defaultLanguage": "en",
+                    },
+                    "localizations": {
+                        "en": {
+                            "title": "Public collection",
+                            "description": "A public playlist",
+                        },
+                        "pl": {
+                            "title": "Publiczna kolekcja",
+                            "description": "Publiczna playlista",
+                        },
                     },
                     "status": {"privacyStatus": "public"},
                     "contentDetails": {"itemCount": 8},
@@ -187,7 +198,12 @@ def test_playlist_inventory_is_read_only_and_paginates(monkeypatch):
         "Public collection", "Unlisted collection", "Unknown state", "Old drafts"
     ]
     assert [item["item_count"] for item in report["playlists"]] == [8, 3, 0, 2]
+    public = audit.playlists[0]
+    assert public.default_language == "en"
+    assert public.localizations["pl"]["title"] == "Publiczna kolekcja"
     assert [call["mine"] for call in youtube.playlist_resource.calls] == [True, True]
+    assert all(call["part"] == "snippet,status,contentDetails,localizations"
+               for call in youtube.playlist_resource.calls)
     assert youtube.video_resource.updates == []
     assert youtube.playlist_resource.updates == []
 
@@ -229,10 +245,27 @@ def test_private_archival_updates_only_public_and_unlisted_uploads():
     assert all(call["part"] == "status" for call in youtube.video_resource.updates)
 
 
-def test_make_playlists_private_updates_only_supplied_public_and_unlisted_items():
+def test_make_playlists_private_preserves_required_and_localized_snippet_metadata():
     youtube = YouTube()
     targets = [
-        YouTubePlaylist("PL-public", "Public collection", "public", 8),
+        YouTubePlaylist(
+            "PL-public",
+            "Public collection",
+            "public",
+            8,
+            description="A public playlist",
+            default_language="en",
+            localizations={
+                "en": {
+                    "title": "Public collection",
+                    "description": "A public playlist",
+                },
+                "pl": {
+                    "title": "Publiczna kolekcja",
+                    "description": "Publiczna playlista",
+                },
+            },
+        ),
         YouTubePlaylist("PL-unlisted", "Unlisted collection", "unlisted", 3),
         YouTubePlaylist("PL-private", "Old drafts", "private", 2),
         YouTubePlaylist("PL-unknown", "Unknown state", "unknown", 0),
@@ -249,7 +282,59 @@ def test_make_playlists_private_updates_only_supplied_public_and_unlisted_items(
     assert result["failed"] == []
     assert len(youtube.playlist_resource.updates) == 2
     assert youtube.playlist_resource.updates[0] == {
-        "part": "status",
-        "body": {"id": "PL-public", "status": {"privacyStatus": "private"}},
+        "part": "snippet,status,localizations",
+        "body": {
+            "id": "PL-public",
+            "snippet": {
+                "title": "Public collection",
+                "description": "A public playlist",
+                "defaultLanguage": "en",
+            },
+            "status": {"privacyStatus": "private"},
+            "localizations": {
+                "en": {
+                    "title": "Public collection",
+                    "description": "A public playlist",
+                },
+                "pl": {
+                    "title": "Publiczna kolekcja",
+                    "description": "Publiczna playlista",
+                },
+            },
+        },
+    }
+    assert youtube.playlist_resource.updates[1] == {
+        "part": "snippet,status",
+        "body": {
+            "id": "PL-unlisted",
+            "snippet": {
+                "title": "Unlisted collection",
+                "description": "",
+            },
+            "status": {"privacyStatus": "private"},
+        },
     }
     assert youtube.video_resource.updates == []
+
+
+def test_make_playlists_private_refuses_to_drop_localizations_without_default_language():
+    youtube = YouTube()
+    targets = [
+        YouTubePlaylist(
+            "PL-localized",
+            "Localized collection",
+            "public",
+            1,
+            localizations={
+                "pl": {"title": "Kolekcja", "description": ""},
+            },
+        )
+    ]
+
+    result = make_playlists_private(youtube, targets)
+
+    assert result["updated"] == []
+    assert result["skipped"] == []
+    assert len(result["failed"]) == 1
+    assert "no defaultLanguage" in result["failed"][0]["error"]
+    assert youtube.playlist_resource.updates == []
