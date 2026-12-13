@@ -44,6 +44,33 @@ class YouTubeUploadAudit:
         }
 
 
+@dataclass(frozen=True)
+class YouTubePlaylist:
+    playlist_id: str
+    title: str
+    privacy_status: str
+    item_count: int
+    description: str = ""
+    published_at: str | None = None
+
+
+@dataclass(frozen=True)
+class YouTubePlaylistAudit:
+    channel: dict[str, str]
+    playlists: list[YouTubePlaylist]
+
+    def to_dict(self) -> dict[str, Any]:
+        statuses = {"public": 0, "unlisted": 0, "private": 0, "unknown": 0}
+        for playlist in self.playlists:
+            statuses[playlist.privacy_status] = statuses.get(playlist.privacy_status, 0) + 1
+        return {
+            "channel": self.channel,
+            "playlist_count": len(self.playlists),
+            "privacy_counts": statuses,
+            "playlists": [asdict(playlist) for playlist in self.playlists],
+        }
+
+
 def list_channel_uploads(youtube_service: Any) -> YouTubeUploadAudit:
     """Inventory the authenticated channel's complete uploads playlist, including Shorts."""
     channel = verify_expected_upload_channel(youtube_service)
@@ -112,6 +139,56 @@ def list_channel_uploads(youtube_service: Any) -> YouTubeUploadAudit:
         },
         uploads=uploads,
         unavailable_video_ids=unavailable_ids,
+    )
+
+
+def list_channel_playlists(youtube_service: Any) -> YouTubePlaylistAudit:
+    """Read the authenticated channel's playlists and visibility without changing them."""
+    channel = verify_expected_upload_channel(youtube_service)
+    playlists: list[YouTubePlaylist] = []
+    page_token: str | None = None
+
+    while True:
+        response = youtube_service.playlists().list(
+            part="snippet,status,contentDetails",
+            mine=True,
+            maxResults=50,
+            pageToken=page_token,
+        ).execute()
+        for item in response.get("items", []):
+            playlist_id = item.get("id")
+            if not playlist_id:
+                continue
+            snippet = item.get("snippet", {})
+            status = item.get("status", {})
+            content_details = item.get("contentDetails", {})
+            try:
+                item_count = int(content_details.get("itemCount", 0) or 0)
+            except (TypeError, ValueError):
+                item_count = 0
+
+            playlists.append(
+                YouTubePlaylist(
+                    playlist_id=playlist_id,
+                    title=snippet.get("title", ""),
+                    privacy_status=status.get("privacyStatus", "unknown"),
+                    item_count=item_count,
+                    description=snippet.get("description", ""),
+                    published_at=snippet.get("publishedAt"),
+                )
+            )
+
+        page_token = response.get("nextPageToken")
+        if not page_token:
+            break
+
+    return YouTubePlaylistAudit(
+        channel={
+            "channel_id": channel["channel_id"],
+            "title": channel["title"],
+            "handle": channel["handle"],
+        },
+        playlists=playlists,
     )
 
 
