@@ -49,6 +49,31 @@ The report .cache/youtube-playlist-audit.json lists every playlist owned by the 
 
 The manual GitHub Actions workflow `YouTube playlist visibility audit` runs the same command and stores the JSON report as a 14-day artifact. It is dispatch-only and has no apply option.
 
+
+### Approved legacy-playlist privacy archive
+
+The owner approved making both legacy playlists from the 2026-12-13 audit private, while preserving their titles, descriptions, videos and order. The workflow is intentionally restricted to these exact IDs, titles and verified 2015 publication dates:
+
+| Playlist | ID | Published | Items |
+|---|---|---|---:|
+| czilaucik | PLgzDN3yDjQRRUB6Zgc7L4RvsoywCRDxbT | 2015-07-22 | 1 |
+| dziwne tenis | PLgzDN3yDjQRTwTcD3-Sf_5Fp1FKxPFHQF | 2015-02-05 | 3 |
+
+Local dry run:
+
+    python scripts/archive_legacy_youtube_playlists.py
+
+The command verifies the exact configured channel ID and handle, both playlist IDs, exact titles and original publication timestamps. It only selects the two hard-coded legacy IDs. New playlists and any other channel objects are not candidates.
+
+To apply locally after reviewing the report:
+
+    python scripts/archive_legacy_youtube_playlists.py \\
+      --apply \\
+      --confirm-channel-handle @SprayLore \\
+      --confirm-playlist-ids PLgzDN3yDjQRRUB6Zgc7L4RvsoywCRDxbT,PLgzDN3yDjQRTwTcD3-Sf_5Fp1FKxPFHQF
+
+The manual workflow is named `YouTube legacy playlist privacy archive`. It defaults to dry-run. Apply requires the boolean Apply input plus exact channel-handle and playlist-ID confirmations. Each playlist update changes only `status.privacyStatus` to `private`; it does not edit playlist metadata or playlist items. The workflow refreshes inventory and fails if either approved playlist is not confirmed private. All publishing flags remain false.
+
 ## Instagram Reels
 
 The adapter uses Instagram Login (Instagram-only API) and graph.instagram.com. A Facebook Page is not required for this login model, but the Instagram account must be a professional Business or Creator account.
@@ -81,6 +106,7 @@ Publishing is blocked unless both PUBLISHING_ENABLED and INSTAGRAM_PUBLISHING_EN
 - [x] Re-authorize YouTube with the additional youtube.force-ssl scope.
 - [x] Run the YouTube upload inventory and review the dry-run report.
 - [x] Run the approved private-visibility archival command; final API inventory reports zero eligible non-private uploads.
-- [ ] Run the separate read-only YouTube playlist visibility audit.
+- [x] Run the separate read-only YouTube playlist visibility audit; it identified two public 2015 playlists.
+- [ ] Run the approved legacy-playlist privacy workflow and verify both targets are private.
 - [ ] Run one Instagram account verification; publish only after separate approval of an actual post.
 - [ ] Complete platform metrics ingestion and dashboard.
