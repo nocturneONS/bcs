@@ -30,6 +30,7 @@ class PlaylistItems:
             {"contentDetails": {"videoId": "public-1"}, "snippet": {}},
             {"contentDetails": {"videoId": "private-1"}, "snippet": {}},
             {"contentDetails": {"videoId": "unlisted-1"}, "snippet": {}},
+            {"contentDetails": {"videoId": "unknown-1"}, "snippet": {}},
         ]})
 
 
@@ -61,6 +62,11 @@ class Videos:
                 "snippet": {"title": "Unlisted", "publishedAt": "2020-01-03T00:00:00Z"},
                 "status": {"privacyStatus": "unlisted"},
             },
+            {
+                "id": "unknown-1",
+                "snippet": {"title": "Unknown", "publishedAt": "2020-01-04T00:00:00Z"},
+                "status": {},
+            },
         ]})
 
     def update(self, **kwargs):
@@ -90,9 +96,9 @@ def test_inventory_uses_channel_uploads_playlist_and_reports_visibility(monkeypa
     audit = list_channel_uploads(YouTube())
 
     assert audit.channel["channel_id"] == "UC-test"
-    assert len(audit.uploads) == 3
+    assert len(audit.uploads) == 4
     assert audit.to_dict()["privacy_counts"] == {
-        "public": 1, "unlisted": 1, "private": 1, "unknown": 0
+        "public": 1, "unlisted": 1, "private": 1, "unknown": 1
     }
     public = next(item for item in audit.uploads if item.video_id == "public-1")
     assert public.published_at == "2020-01-01T00:00:00Z"
@@ -105,7 +111,7 @@ def test_inventory_uses_channel_uploads_playlist_and_reports_visibility(monkeypa
     }
 
 
-def test_private_archival_updates_only_non_private_uploads():
+def test_private_archival_updates_only_public_and_unlisted_uploads():
     youtube = YouTube()
     uploads = [
         YouTubeUpload(
@@ -122,6 +128,7 @@ def test_private_archival_updates_only_non_private_uploads():
         ),
         YouTubeUpload("private-1", "Private", "private"),
         YouTubeUpload("unlisted-1", "Unlisted", "unlisted"),
+        YouTubeUpload("unknown-1", "Unknown", "unknown"),
     ]
 
     changed = make_uploads_private(youtube, uploads)
