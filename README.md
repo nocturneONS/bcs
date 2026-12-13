@@ -60,7 +60,7 @@ Local API status: GET /api/v1/archives/status. This route reads the local manife
 
 ## Direct platform integrations
 
-BetterCourtSide talks directly to the YouTube Data API and Meta's Instagram API with Instagram Login. No third-party publishing intermediary is needed. See docs/SOCIAL_INTEGRATIONS.md for OAuth permissions, channel inventory, the approved legacy-upload privacy workflow and the separate read-only playlist visibility audit. The manual YouTube legacy archive workflow starts in dry-run mode and requires an explicit apply input.
+BetterCourtSide talks directly to the YouTube Data API and Meta's Instagram API with Instagram Login. No third-party publishing intermediary is needed. See docs/SOCIAL_INTEGRATIONS.md for OAuth permissions, channel inventory, the approved legacy-upload privacy workflow, the read-only playlist visibility audit and the tightly scoped legacy-playlist privacy workflow. The manual YouTube legacy archive workflow starts in dry-run mode and requires an explicit apply input.
 
 The YouTube upload inventory is read-only by default. Its optional apply mode changes only public/unlisted uploads to private; it does not delete videos or playlists. Instagram Reels publishing requires both publishing flags, human approval and cleared media rights.
 
@@ -85,7 +85,8 @@ See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channe
 - [ ] Rights-aware video discovery
 - [ ] Deterministic 9:16 renderer
 - [x] Re-authorize YouTube with video-management scope and archive legacy uploads (final API inventory confirmed zero eligible non-private legacy uploads)
-- [ ] Review YouTube playlist visibility with the read-only playlist audit
+- [x] Review YouTube playlist visibility with the read-only playlist audit (two legacy playlists identified)
+- [ ] Set the two approved legacy playlists to private
 - [ ] Configure Instagram Login and run a private/draft container readiness test
 - [ ] Verify first private YouTube upload
 - [ ] Metrics ingestion and dashboard

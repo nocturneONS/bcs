@@ -1,7 +1,9 @@
 from platforms.youtube.channel_management import (
+    YouTubePlaylist,
     YouTubeUpload,
     list_channel_playlists,
     list_channel_uploads,
+    make_playlists_private,
     make_uploads_private,
 )
 
@@ -38,6 +40,7 @@ class PlaylistItems:
 class Playlists:
     def __init__(self):
         self.calls = []
+        self.updates = []
 
     def list(self, **kwargs):
         self.calls.append(kwargs)
@@ -79,6 +82,10 @@ class Playlists:
             ],
             "nextPageToken": "page-2",
         })
+
+    def update(self, **kwargs):
+        self.updates.append(kwargs)
+        return Request({"status": {"privacyStatus": "private"}})
 
 
 class Videos:
@@ -182,6 +189,7 @@ def test_playlist_inventory_is_read_only_and_paginates(monkeypatch):
     assert [item["item_count"] for item in report["playlists"]] == [8, 3, 0, 2]
     assert [call["mine"] for call in youtube.playlist_resource.calls] == [True, True]
     assert youtube.video_resource.updates == []
+    assert youtube.playlist_resource.updates == []
 
 
 def test_private_archival_updates_only_public_and_unlisted_uploads():
@@ -219,3 +227,29 @@ def test_private_archival_updates_only_public_and_unlisted_uploads():
     }
     assert youtube.video_resource.updates[1]["body"]["status"] == {"privacyStatus": "private"}
     assert all(call["part"] == "status" for call in youtube.video_resource.updates)
+
+
+def test_make_playlists_private_updates_only_supplied_public_and_unlisted_items():
+    youtube = YouTube()
+    targets = [
+        YouTubePlaylist("PL-public", "Public collection", "public", 8),
+        YouTubePlaylist("PL-unlisted", "Unlisted collection", "unlisted", 3),
+        YouTubePlaylist("PL-private", "Old drafts", "private", 2),
+        YouTubePlaylist("PL-unknown", "Unknown state", "unknown", 0),
+    ]
+
+    result = make_playlists_private(youtube, targets)
+
+    assert [item["playlist_id"] for item in result["updated"]] == [
+        "PL-public", "PL-unlisted"
+    ]
+    assert [item["reason"] for item in result["skipped"]] == [
+        "already_private", "unknown_privacy_status"
+    ]
+    assert result["failed"] == []
+    assert len(youtube.playlist_resource.updates) == 2
+    assert youtube.playlist_resource.updates[0] == {
+        "part": "status",
+        "body": {"id": "PL-public", "status": {"privacyStatus": "private"}},
+    }
+    assert youtube.video_resource.updates == []

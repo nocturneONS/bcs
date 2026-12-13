@@ -192,6 +192,56 @@ def list_channel_playlists(youtube_service: Any) -> YouTubePlaylistAudit:
     )
 
 
+def make_playlists_private(
+    youtube_service: Any,
+    playlists: list[YouTubePlaylist],
+) -> dict[str, list[dict[str, str]]]:
+    """Make only the supplied public/unlisted playlists private; continue after individual errors."""
+    updated: list[dict[str, str]] = []
+    skipped: list[dict[str, str]] = []
+    failed: list[dict[str, str]] = []
+
+    for playlist in playlists:
+        if playlist.privacy_status == "private":
+            skipped.append({
+                "playlist_id": playlist.playlist_id,
+                "title": playlist.title,
+                "reason": "already_private",
+            })
+            continue
+        if playlist.privacy_status not in {"public", "unlisted"}:
+            skipped.append({
+                "playlist_id": playlist.playlist_id,
+                "title": playlist.title,
+                "reason": "unknown_privacy_status",
+            })
+            continue
+
+        try:
+            response = youtube_service.playlists().update(
+                part="status",
+                body={
+                    "id": playlist.playlist_id,
+                    "status": {"privacyStatus": "private"},
+                },
+            ).execute()
+            resulting_status = response.get("status", {}).get("privacyStatus")
+            if resulting_status != "private":
+                raise RuntimeError("YouTube did not confirm private playlist visibility.")
+            updated.append({
+                "playlist_id": playlist.playlist_id,
+                "title": playlist.title,
+            })
+        except Exception as exc:
+            failed.append({
+                "playlist_id": playlist.playlist_id,
+                "title": playlist.title,
+                "error": str(exc),
+            })
+
+    return {"updated": updated, "skipped": skipped, "failed": failed}
+
+
 def make_uploads_private(
     youtube_service: Any,
     uploads: list[YouTubeUpload],
