@@ -74,8 +74,8 @@ def _assign_pillar(topic: dict[str, Any]) -> tuple[str, str, dict[str, int]]:
         pillar: len(tokens & keywords)
         for pillar, keywords in _PILLARS.items()
     }
-    # Stable tie-break order is deliberate; editor may override the suggestion.
-    selected = max(_PILLARS, key=lambda pillar: counts[pillar])
+    preferred = topic.get("preferred_pillar")
+    selected = preferred if preferred in _PILLARS else max(_PILLARS, key=lambda pillar: counts[pillar])
     return selected, _PILLAR_LABELS[selected], counts
 
 
@@ -83,21 +83,30 @@ def _hook(title: str, angle: str) -> str:
     seed = angle.strip() or title.strip()
     seed = re.sub(r"\s+", " ", seed).rstrip(" .!?")
     if not seed:
-        return "What is the real story behind this tennis headline?"
-    # A question framed as an editorial prompt, not as an asserted fact.
+        return "What is the real story behind this tennis topic?"
     return f"What should tennis fans know about: {seed}?"[:220]
 
 
-def _story_direction(pillar: str, title: str, angle: str) -> str:
+def _story_direction(pillar: str, title: str, angle: str, source_info: dict[str, Any]) -> str:
     seed = angle.strip() or title.strip()
     directions = {
         "the_numbers": "Build a data-led explainer; verify every figure and compare it with a clearly defined baseline.",
-        "the_stories": "Build a player-journey narrative; establish the timeline and corroborate each turning point.",
+        "the_stories": "Build a historical or player-journey narrative; establish the timeline and corroborate each turning point.",
         "the_rivalries": "Build a matchup context piece; verify head-to-head records, dates and surface context.",
-        "the_court": "Explain the match or tournament context; confirm the result, round and official status.",
-        "the_inside_game": "Explore the tactical or preparation angle; require specific sourced evidence before making technical claims.",
+        "the_court": "Explain the match, surface or tournament context; confirm the rules and historical timeline.",
+        "the_inside_game": "Explore the tactical or equipment angle; require specific sourced evidence before making technical claims.",
     }
-    return f"{directions[pillar]} Editorial starting point: {seed[:220]}"
+    direction = f"{directions[pillar]} Editorial starting point: {seed[:220]}"
+    license_name = source_info.get("license")
+    license_url = source_info.get("license_url")
+    if license_name:
+        direction += (
+            f" Research source license: {license_name}"
+            f"{f' ({license_url})' if license_url else ''}. "
+            "Provide required attribution and independently corroborate claims. "
+            "This license does not grant rights to embedded photos or video."
+        )
+    return direction
 
 
 def build_editorial_shortlist(
@@ -130,6 +139,7 @@ def build_editorial_shortlist(
             continue
         pillar, label, breakdown = _assign_pillar(topic)
         research = topic.get("research") or {}
+        source_info = topic.get("research_source") or {}
         angle = str(research.get("suggested_angle") or "").strip()
         candidate = {
             "topic_id": str(lead.get("id") or lead.get("url") or title),
@@ -146,7 +156,12 @@ def build_editorial_shortlist(
             "pillar_signal_counts": breakdown,
             "suggested_angle": angle or None,
             "suggested_hook_prompt": _hook(title, angle),
-            "story_direction": _story_direction(pillar, title, angle),
+            "story_direction": _story_direction(pillar, title, angle, source_info),
+            "source_license": source_info.get("license"),
+            "source_license_url": source_info.get("license_url"),
+            "attribution_required": bool(source_info.get("attribution_required", False)),
+            "secondary_sources_required": bool(source_info.get("secondary_sources_required", True)),
+            "media_rights_note": source_info.get("media_rights_note"),
             "editorial_status": "pending_editor_selection",
             "fact_check_status": "pending_human_fact_check",
             "rights_status": "not_assessed",
