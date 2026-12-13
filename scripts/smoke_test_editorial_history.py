@@ -146,6 +146,10 @@ def main() -> int:
             print(f"  ✓ {check}")
         print("Synthetic test data will now be removed.")
         return 0
+    except httpx.HTTPStatusError as exc:
+        print(f"FAIL — HTTP {exc.response.status_code}: {exc.request.method} {exc.request.url}", file=sys.stderr)
+        print(f"Response: {exc.response.text[:2000]}", file=sys.stderr)
+        return 1
     except (httpx.HTTPError, asyncpg.PostgresError, RuntimeError, KeyError) as exc:
         print(f"FAIL — {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
