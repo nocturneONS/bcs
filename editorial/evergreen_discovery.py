@@ -37,7 +37,8 @@ PUBLISHER_SOURCES = (
     PublisherSource("bbc-sport", "BBC Sport", ("bbc.co.uk", "bbc.com", "bbci.co.uk"),
                     feed_url="https://feeds.bbci.co.uk/sport/tennis/rss.xml"),
     PublisherSource("espn-tennis", "ESPN Tennis", ("espn.com",),
-                    feed_url="https://www.espn.com/espn/rss/tennis/news"),
+                    feed_url="https://www.espn.com/espn/rss/tennis/news",
+                    news_url="https://www.espn.com/tennis/"),
     PublisherSource("the-guardian", "The Guardian", ("theguardian.com",),
                     feed_url="https://www.theguardian.com/sport/tennis/rss"),
     PublisherSource("us-open", "US Open", ("usopen.org",),
@@ -153,7 +154,7 @@ def _official_index(source: PublisherSource, body: str) -> list[SourceEvidence]:
         path = urlparse(url).path.lower()
         if not _host_allowed(url, source):
             continue
-        if not any(part in path for part in ("/news/", "/article/", "/articles/")):
+        if not any(part in path for part in ("/news/", "/article/", "/articles/", "/story/")):
             continue
         output.append(SourceEvidence(source.id, source.name, title[:240], url, ""))
     return output
@@ -175,9 +176,14 @@ def _enrich(client: httpx.Client, source: PublisherSource, item: SourceEvidence)
 
 def _fetch(client: httpx.Client, source: PublisherSource, per_source: int) -> list[SourceEvidence]:
     if source.feed_url:
-        response = client.get(source.feed_url)
-        response.raise_for_status()
-        return _rss(source, _body(response))[:per_source]
+        try:
+            response = client.get(source.feed_url)
+            response.raise_for_status()
+            return _rss(source, _body(response))[:per_source]
+        except ET.ParseError:
+            if not source.news_url:
+                raise
+            print(f"{source.name} RSS was not valid XML; trying its news index.", flush=True)
     response = client.get(source.news_url or "", headers={"Accept": "text/html"})
     response.raise_for_status()
     if "text/html" not in response.headers.get("content-type", "").lower():
