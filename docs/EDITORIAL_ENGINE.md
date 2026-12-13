@@ -74,3 +74,51 @@ After the local API settings are configured, run:
     python scripts/test_research_assist_endpoint.py
 
 This uses FastAPI's in-process test client and sends one synthetic excerpt through the actual protected `POST /api/v1/editorial/research-assist` route. It verifies the admin-token gate, provider call, response schema and the mandatory human-review / no-queue statuses. It never prints credentials or source text and does not publish or persist content.
+
+## Combined research-to-draft workflow
+
+The protected endpoint `POST /api/v1/editorial/workflow/prepare` connects the research assistant to the deterministic short-form draft builder. It accepts:
+
+- a topic and editorial pillar;
+- up to eight editor-supplied source excerpts (with stable source IDs, publisher and URL);
+- one or more editor-supplied facts, each linked to those source IDs;
+- optional editorial angle, platform targets and idea scores.
+
+The endpoint runs Gemini research assistance first and then builds the script scaffold. The editor's explicit angle takes precedence over the AI-suggested angle. Crucially, AI candidate claims and the AI summary are returned in the separate `research` object and are **never copied into the script's factual beats**. Only `editor_supplied_facts` become evidence beats. Source IDs are validated before the model call and again by the existing draft model.
+
+The result includes both `research` and `draft`, the actual model used, and the current publishing switch. The draft remains `needs_human_review`, `pending_human_fact_check`, `not_approved` and `not_queued`. This endpoint does not save, render, queue or publish anything. It is an internal editor-assist step, not an autonomous newsroom.
+
+Example request shape (replace all example material with editor-reviewed content):
+
+```json
+{
+  "topic": "A tactical shift behind the match result",
+  "pillar": "the_numbers",
+  "sources": [
+    {
+      "id": "official-report",
+      "title": "Official match report",
+      "publisher": "ATP Tour",
+      "url": "https://www.atptour.com/en/news/example",
+      "excerpt": "Editor-provided excerpt of at least 20 characters.",
+      "source_type": "official"
+    }
+  ],
+  "editor_supplied_facts": [
+    {
+      "id": "fact-1",
+      "statement": "A factual sentence checked by the editor against the cited source.",
+      "source_ids": ["official-report"]
+    }
+  ],
+  "target_platforms": ["instagram_reels", "youtube_shorts"]
+}
+```
+
+Call it with the same administrator header used by research-assist:
+
+```http
+Authorization: Bearer <AI_RESEARCH_ADMIN_TOKEN>
+```
+
+The AI status route reports the configured model and non-secret configuration only; it does not imply that a request has been made or that quota is available.
