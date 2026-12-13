@@ -8,7 +8,7 @@ def main() -> None:
         account = instagram.verify_account()
     print(
         "Verified Instagram account: "
-        f"@{account['username']} | {account['account_type']} | {account['user_id']}"
+        f"@{account['username']} | user ID {account['user_id']}"
     )
     print("Read-only verification complete. No media container was created or published.")
 
