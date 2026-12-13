@@ -1,6 +1,6 @@
 """Authenticated API contracts for editorial history and review decisions."""
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import AnyHttpUrl, BaseModel, Field, model_validator
 
@@ -37,11 +37,15 @@ class EditorialShortlistTopic(BaseModel):
     suggested_angle: str | None = Field(default=None, max_length=300)
     suggested_hook_prompt: str | None = Field(default=None, max_length=300)
     story_direction: str | None = Field(default=None, max_length=1000)
+    source_page_title: str | None = Field(default=None, max_length=240)
     source_license: str | None = Field(default=None, max_length=120)
     source_license_url: AnyHttpUrl | None = None
     attribution_required: bool = False
     secondary_sources_required: bool = True
     media_rights_note: str | None = Field(default=None, max_length=500)
+    research_summary: str | None = Field(default=None, max_length=1800)
+    candidate_claims: list[dict[str, Any]] = Field(default_factory=list, max_length=12)
+    missing_information: list[str] = Field(default_factory=list, max_length=10)
 
     @model_validator(mode="after")
     def require_https(self) -> "EditorialShortlistTopic":
