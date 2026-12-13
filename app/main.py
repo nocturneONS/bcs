@@ -76,7 +76,7 @@ async def editorial_ai_status() -> dict[str, object]:
     return {
         "enabled": settings.ai_enabled,
         "provider": "google_gemini",
-        "model": settings.gemini_model,
+        "model": provider.last_model or settings.gemini_model,
         "api_key_configured": bool(settings.gemini_api_key),
         "mode": "free_model_allowlist_only",
         "publishing_enabled": settings.publishing_enabled,
