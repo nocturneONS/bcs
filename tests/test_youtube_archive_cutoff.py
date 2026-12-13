@@ -1,10 +1,10 @@
-from platforms.youtube.channel_management import YouTubeUpload
-from scripts.audit_and_archive_youtube_uploads import (
+from platforms.youtube.archive import (
     is_archivable,
     is_before_cutoff,
     parse_cutoff,
     parse_published_at,
 )
+from platforms.youtube.channel_management import YouTubeUpload
 
 
 def test_cutoff_is_timezone_aware():
