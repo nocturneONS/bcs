@@ -175,7 +175,7 @@ def discover_provider_news(
     seen: set[str] = set()
     for raw_url, raw_title, published_at in candidates:
         safe_url = _safe_url(provider, final_url, raw_url)
-        title = re.sub(r"\\s+", " ", unescape(raw_title)).strip()
+        title = re.sub(r"\s+", " ", unescape(raw_title)).strip()
         if not safe_url or not _is_news_path(provider, safe_url) or len(title) < 8:
             continue
         if safe_url in seen:
