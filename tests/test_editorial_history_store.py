@@ -26,6 +26,18 @@ def test_topic_key_falls_back_to_normalized_title():
     )
 
 
+def test_serialize_row_decodes_research_json():
+    from editorial.history_store import _serialize_row
+
+    row = _serialize_row({
+        "id": "topic-id",
+        "research": '{"research_summary":"A useful summary","candidate_claims":[]}',
+    })
+
+    assert row["research"]["research_summary"] == "A useful summary"
+    assert row["research"]["candidate_claims"] == []
+
+
 def test_approval_is_blocked_until_fact_check_and_rights_are_cleared(monkeypatch):
     import asyncio
     from uuid import uuid4
@@ -165,4 +177,3 @@ def test_select_decision_updates_editorial_status_only_once(monkeypatch):
 
     assert result["editorial_status"] == "selected"
     assert pool.connection.update_query.count("editorial_status") == 1
-
