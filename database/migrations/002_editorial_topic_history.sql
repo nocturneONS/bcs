@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS editorial_topic_records (
     title TEXT NOT NULL,
     publisher TEXT,
     source_url TEXT,
-    published_at TIMESTAMPTZ,
+    source_published_at TIMESTAMPTZ,
     suggested_pillar TEXT CHECK (suggested_pillar IS NULL OR suggested_pillar IN (
         'the_numbers', 'the_stories', 'the_rivalries', 'the_court', 'the_inside_game'
     )),
