@@ -9,13 +9,13 @@ BetterCourtSide uses the first-party platform APIs directly. No third-party publ
 - Every publish call requires explicit human approval.
 - The rights gate must approve every asset for the destination platform.
 - Tokens belong in local secret files or repository/deployment secret storage. Never commit or paste them into issues, logs or chat.
-- The YouTube archival command is a separate, deliberate operation. It changes only non-private uploads to private; it never deletes videos or playlists.
+- The YouTube archival command is a separate, deliberate operation. It changes only approved legacy uploads to private; it never deletes videos or playlists.
 
 ## YouTube
 
 The YouTube Data API adapter supports channel identity verification, uploads-playlist inventory, privacy audit and changing non-private uploads to private. Shorts are part of the uploads playlist, so they are included in the same inventory.
 
-The video update uses only the status part and sets privacyStatus=private. It does not update titles, descriptions, tags, playlists or channel settings.
+The video update changes status.privacyStatus to private while explicitly preserving the other writable status fields returned by YouTube (where available). It does not update titles, descriptions, tags, playlists or channel settings.
 
 OAuth scopes:
 - youtube.upload for the existing Shorts uploader.
@@ -29,11 +29,13 @@ Run an audit first:
 
     python scripts/audit_and_archive_youtube_uploads.py
 
-The dry run writes a JSON report to .cache/youtube-upload-audit.json and prints counts by privacy state. After reviewing the inventory, apply the already-approved SprayLore archival action with:
+The dry run writes .cache/youtube-upload-audit.json with titles, IDs, published dates, visibility states and a count of the eligible legacy uploads. By default, eligibility is limited to videos published before 2026-12-14 00:00 Europe/Rome — the approval-time boundary for the existing SprayLore catalogue. Future BetterCourtSide posts are excluded. Entries without a valid publication date are not changed.
+
+After reviewing it, apply the approved SprayLore archival action with:
 
     python scripts/audit_and_archive_youtube_uploads.py --apply --confirm-channel-handle @SprayLore
 
-The command refuses to apply unless the confirmation exactly matches YOUTUBE_EXPECTED_CHANNEL_HANDLE. It also checks the configured channel handle and channel ID before listing or changing any videos. Private uploads are skipped. Unavailable/deleted video IDs are reported but not changed. After an apply, the report is refreshed to show final visibility.
+The command checks both the exact configured channel handle and channel ID. It changes only non-private uploads published before the cutoff, confirmed by the explicit apply flag and exact channel-handle confirmation. It never deletes videos or playlists and skips private uploads. Missing/deleted video IDs are reported but not changed. After an apply, the report is refreshed to show final visibility.
 
 ## Instagram Reels
 
