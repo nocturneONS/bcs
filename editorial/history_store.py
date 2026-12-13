@@ -248,3 +248,24 @@ async def list_decisions(topic_id: UUID, *, limit: int = 50) -> list[dict[str, A
             topic_id, limit,
         )
     return [_serialize_row(row) for row in rows]
+
+
+async def list_topic_history(*, limit: int = 10000) -> list[dict[str, str]]:
+    """Return selected/published topics in the compact format used by deduplication."""
+    pool = await _get_pool()
+    async with pool.acquire() as connection:
+        rows = await connection.fetch(
+            """
+            SELECT title, source_url AS url
+            FROM editorial_topic_records
+            WHERE editorial_status IN ('selected', 'published')
+               OR publish_status = 'published'
+            ORDER BY COALESCE(published_at, selected_at, updated_at) DESC
+            LIMIT $1
+            """,
+            limit,
+        )
+    return [
+        {"title": row["title"], "url": row["url"] or ""}
+        for row in rows
+    ]
