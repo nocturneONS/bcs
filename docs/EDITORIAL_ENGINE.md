@@ -29,3 +29,14 @@ Unknown, rejected, expired or platform-unapproved media is blocked. Every cleare
 - The first generator is deterministic and deliberately conservative; it formats evidence rather than inventing analysis or statistics.
 - Drafts are returned by the API but are not yet saved to the database.
 - No media renderer, automatic captions, approval UI or publishing queue is connected to this module.
+
+
+## Official tennis news discovery
+
+A metadata-only ATP/WTA discovery adapter is available:
+
+    python scripts/discover_tennis_news.py --limit-per-provider 30
+
+It fetches the official ATP Tour and WTA news listing pages, extracts structured article metadata or listing headline links, and writes `.cache/tennis-news-leads.json`. Each lead contains publisher, headline, official URL, optional publication date and discovery timestamp. It does not fetch article bodies, copy photographs/video, or treat a headline as verified fact. Every lead is for topic discovery only; factual claims must still be independently checked against reliable sources and recorded in an evidence pack. Only HTTPS URLs on the respective official tour domains are accepted.
+
+The discovery output is not yet persisted to PostgreSQL or connected to automatic script generation. It is an input to the next research/fact-check orchestration stage.
