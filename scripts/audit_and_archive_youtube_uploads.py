@@ -6,8 +6,13 @@ from datetime import datetime
 from pathlib import Path
 
 from app.settings import settings
+from platforms.youtube.archive import (
+    is_archivable,
+    is_before_cutoff,
+    parse_cutoff,
+    parse_published_at,
+)
 from platforms.youtube.channel_management import (
-    YouTubeUpload,
     list_channel_uploads,
     make_uploads_private,
 )
@@ -16,37 +21,11 @@ from platforms.youtube.oauth import build_youtube_data_service
 DEFAULT_ARCHIVE_CUTOFF = "2026-12-14T00:00:00+01:00"
 
 
-def parse_cutoff(value: str) -> datetime:
+def parse_cutoff_argument(value: str) -> datetime:
     try:
-        cutoff = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parse_cutoff(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            "Cutoff must be an ISO-8601 datetime with timezone, e.g. 2026-12-14T00:00:00+01:00."
-        ) from exc
-    if cutoff.tzinfo is None:
-        raise argparse.ArgumentTypeError("Cutoff must include a timezone.")
-    return cutoff
-
-
-def parse_published_at(value: str | None, cutoff: datetime) -> datetime | None:
-    if not value:
-        return None
-    try:
-        published_at = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if published_at.tzinfo is None:
-        published_at = published_at.replace(tzinfo=cutoff.tzinfo)
-    return published_at
-
-
-def is_before_cutoff(upload: YouTubeUpload, cutoff: datetime) -> bool:
-    published_at = parse_published_at(upload.published_at, cutoff)
-    return published_at is not None and published_at < cutoff
-
-
-def is_archivable(upload: YouTubeUpload, cutoff: datetime) -> bool:
-    return is_before_cutoff(upload, cutoff) and upload.privacy_status in {"public", "unlisted"}
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def main() -> None:
@@ -61,7 +40,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--published-before",
-        type=parse_cutoff,
+        type=parse_cutoff_argument,
         default=parse_cutoff(DEFAULT_ARCHIVE_CUTOFF),
         help=(
             "Only archive uploads published before this ISO-8601 timestamp. "
@@ -84,7 +63,7 @@ def main() -> None:
     youtube = build_youtube_data_service()
     audit = list_channel_uploads(youtube)
     eligible = [upload for upload in audit.uploads if is_before_cutoff(upload, args.published_before)]
-    candidates = [upload for upload in eligible if upload.privacy_status in {"public", "unlisted"}]
+    candidates = [upload for upload in eligible if is_archivable(upload, args.published_before)]
     missing_date_count = sum(not upload.published_at for upload in audit.uploads)
     invalid_date_count = sum(
         bool(upload.published_at)
