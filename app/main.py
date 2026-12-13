@@ -1,4 +1,5 @@
 import hmac
+import logging
 from contextlib import asynccontextmanager
 from uuid import UUID
 
@@ -25,6 +26,8 @@ from editorial.history_store import (
 )
 
 from app.settings import settings
+
+logger = logging.getLogger(__name__)
 from archive_connector.client import load_sync_manifest
 
 @asynccontextmanager
@@ -187,6 +190,7 @@ def _require_editorial_admin(authorization: str | None) -> None:
 
 
 def _history_storage_unavailable(exc: Exception) -> HTTPException:
+    logger.exception("Editorial history storage operation failed", exc_info=exc)
     return HTTPException(
         status_code=503,
         detail=(
