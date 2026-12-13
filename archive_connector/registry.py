@@ -2,11 +2,22 @@ import json
 from pathlib import Path
 
 
-DEFAULT_REGISTRY_PATH = Path(__file__).resolve().parents[1] / "config" / "source_registry.json"
+DEFAULT_REGISTRY_CANDIDATES = (
+    Path(__file__).resolve().parents[1] / "config" / "source_registry.json",
+    Path(__file__).resolve().parent / "data" / "source_registry.json",
+    Path.cwd() / "config" / "source_registry.json",
+)
+
+
+def _default_registry_path() -> Path:
+    return next(
+        (candidate for candidate in DEFAULT_REGISTRY_CANDIDATES if candidate.is_file()),
+        DEFAULT_REGISTRY_CANDIDATES[0],
+    )
 
 
 def load_source_registry(path: str | Path | None = None) -> dict:
-    registry_path = Path(path) if path else DEFAULT_REGISTRY_PATH
+    registry_path = Path(path) if path else _default_registry_path()
     try:
         payload = json.loads(registry_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
