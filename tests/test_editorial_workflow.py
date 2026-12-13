@@ -87,3 +87,73 @@ def test_ai_status_reports_configuration_without_provider_instance():
     assert status["provider"] == "google_gemini"
     assert status["model"]
     assert "api_key_configured" in status
+
+
+
+def test_protected_workflow_endpoint_returns_research_and_safe_draft(monkeypatch):
+    import httpx
+
+    from app import main
+    from app.settings import settings
+
+    class FakeProvider:
+        last_model = "gemini-3.8-flash"
+
+        async def assist_research(self, request):
+            return ResearchAssistResult(
+                suggested_angle="A suggested editorial angle from the test provider",
+                concise_summary="This is a synthetic research summary for the route test.",
+                candidate_claims=[
+                    CandidateClaim(
+                        statement="This AI claim must remain outside the factual script.",
+                        source_ids=["official-report"],
+                        confidence="medium",
+                    )
+                ],
+                missing_information=[],
+                human_review_required=True,
+            )
+
+    monkeypatch.setattr(settings, "ai_enabled", True)
+    monkeypatch.setattr(settings, "gemini_api_key", "test-key")
+    monkeypatch.setattr(settings, "ai_research_admin_token", "test-admin-token")
+    monkeypatch.setattr(
+        main, "GeminiFreeProvider", lambda **kwargs: FakeProvider()
+    )
+
+    async def send_request():
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await client.post(
+                "/api/v1/editorial/workflow/prepare",
+                json=sample_workflow_request().model_dump(mode="json"),
+                headers={"Authorization": "Bearer test-admin-token"},
+            )
+
+    response = asyncio.run(send_request())
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["model"] == "gemini-3.8-flash"
+    assert payload["research"]["candidate_claims"][0]["statement"].startswith(
+        "This AI claim"
+    )
+    assert "This AI claim" not in payload["draft"]["voiceover"]
+    assert "The editor supplied this sentence" in payload["draft"]["voiceover"]
+    assert payload["draft"]["publish_status"] == "not_queued"
+
+
+def test_workflow_endpoint_rejects_missing_admin_token():
+    import httpx
+
+    from app import main
+
+    async def send_request():
+        transport = httpx.ASGITransport(app=main.app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            return await client.post(
+                "/api/v1/editorial/workflow/prepare",
+                json=sample_workflow_request().model_dump(mode="json"),
+            )
+
+    response = asyncio.run(send_request())
+    assert response.status_code == 401
