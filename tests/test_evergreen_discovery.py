@@ -33,3 +33,19 @@ def test_source_evidence_preserves_publisher_provenance():
     )
     assert item.publisher == "BBC Sport"
     assert item.url.startswith("https://www.bbc.co.uk/")
+
+
+
+def test_round_robin_keeps_all_publishers_in_small_shortlist():
+    from editorial.evergreen_discovery import _round_robin
+
+    buckets = [
+        [SourceEvidence("bbc", "BBC", "BBC one", "https://bbc.co.uk/1", "x"),
+         SourceEvidence("bbc", "BBC", "BBC two", "https://bbc.co.uk/2", "x")],
+        [SourceEvidence("espn", "ESPN", "ESPN one", "https://espn.com/1", "x"),
+         SourceEvidence("espn", "ESPN", "ESPN two", "https://espn.com/2", "x")],
+        [SourceEvidence("rg", "Roland-Garros", "RG one", "https://rolandgarros.com/1", "x")],
+    ]
+
+    selected = _round_robin(buckets, 3)
+    assert [item.publisher for item in selected] == ["BBC", "ESPN", "Roland-Garros"]
