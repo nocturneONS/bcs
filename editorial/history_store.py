@@ -127,7 +127,12 @@ def _serialize_row(row: dict[str, Any]) -> dict[str, Any]:
     result = dict(row)
     result["id"] = str(result["id"])
     for key, value in list(result.items()):
-        if isinstance(value, datetime):
+        if key == "research" and isinstance(value, str):
+            try:
+                result[key] = json.loads(value)
+            except json.JSONDecodeError:
+                result[key] = {}
+        elif isinstance(value, datetime):
             result[key] = value.isoformat()
         elif hasattr(value, "as_tuple"):
             result[key] = float(value)
@@ -141,7 +146,7 @@ async def list_topics(*, status: str | None = None, limit: int = 50) -> list[dic
             """
             SELECT id, topic_key, title, publisher, source_url, source_published_at,
                    suggested_pillar, suggested_angle, hook_prompt, story_direction,
-                   triage_score, priority, duplicate_group, duplicate_count,
+                   triage_score, priority, duplicate_group, duplicate_count, research,
                    editorial_status, fact_check_status, rights_status,
                    approval_status, publish_status, decision_notes,
                    first_seen_at, last_seen_at, selected_at, published_at,
@@ -207,8 +212,6 @@ async def record_decision(
                 raise ValueError(
                     "Publication can only be recorded after fact-check, rights clearance and human approval."
                 )
-            # Actions that directly change editorial_status (select/reject/defer)
-            # must not assign that column a second time in the same UPDATE.
             publication_status_assignment = (
                 ", editorial_status = 'published'" if action == "mark_published" else ""
             )
