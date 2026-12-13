@@ -195,7 +195,7 @@ def main() -> int:
             response = httpx.get(
                 f"{settings.editorial_api_base_url.rstrip('/')}/api/v1/editorial/topics/history",
                 headers={"Authorization": f"Bearer {settings.ai_research_admin_token}"},
-                timeout=10.0,
+                timeout=httpx.Timeout(75.0, connect=10.0),
             )
             response.raise_for_status()
             api_history = response.json().get("history", [])
