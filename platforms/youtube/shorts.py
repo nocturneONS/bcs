@@ -74,6 +74,10 @@ def upload_youtube_short(
         from platforms.youtube.oauth import build_youtube_data_service
         youtube_service = build_youtube_data_service(credentials)
 
+    from platforms.youtube.oauth import verify_expected_upload_channel
+
+    verify_expected_upload_channel(youtube_service)
+
     mime_type = mimetypes.guess_type(str(video_path))[0] or "video/mp4"
     request = youtube_service.videos().insert(
         part="snippet,status",
