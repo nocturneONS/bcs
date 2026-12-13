@@ -82,7 +82,7 @@ async def build_research_report(max_leads: int) -> dict[str, object]:
             items.append(item)
             # Avoid burst-fetching the tour sites and avoid burst-calling Gemini.
             if index < min(len(leads), max_leads) - 1:
-                time.sleep(0.5)
+                await asyncio.sleep(0.5)
 
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
