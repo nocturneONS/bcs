@@ -25,8 +25,13 @@ Only the exact approved archive folders and annual filename patterns are synchro
     python scripts/sync_predyktor_archives.py
     python scripts/audit_predyktor_archives.py
     python scripts/build_player_archive_profiles.py
+    python scripts/research_player_archive.py --player "Matteo Berrettini" --tournament "Roland Garros" --years 2021,2026
 
 The third command builds one multi-season profile per player using archive IDs when available. It outputs W/L record, last-10 form, surface and season records, plus separate surface_metrics and season_metrics. Available indicators include first/second serve percentages, service points won, service/return games won, break-point saving, aces, double faults, winners, unforced errors and average match duration. Richer WTA exports may also supply rally length, net-play, shot-type and return-winner metrics. Missing metrics remain absent rather than being imputed.
+
+## Player-focused editorial research
+
+`research_player_archive.py` creates a bounded dossier for one exact player name, optionally filtered by tournament and seasons. It compares annual W/L records, aces, serve percentages and available match durations, and includes match rows with archive file, CSV row, commit SHA, provider and rights status. Candidate facts are explicitly marked `archive_derived_unverified`; the report requires human fact-checking and blocks script generation and publishing. Walkovers are excluded from performance totals. This is a research aid, not an automatic script input or rights clearance. The report is written locally under the archive cache unless `--output` is supplied.
 
 ## GitHub Actions
 
