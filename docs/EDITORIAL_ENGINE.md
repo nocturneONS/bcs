@@ -193,3 +193,60 @@ The history file must be a JSON array of objects. Each object may contain `title
 URL matching ignores tracking parameters, fragments, trailing slashes and a leading `www`. Similar title matching is conservative. If no history file is supplied, the report explicitly says `not_available_no_history_supplied`; it does **not** claim that selected topics are new or unused. No historical archive is currently populated or automatically updated by this stage. An editor must maintain and supply that file until a reviewed content-history store is implemented.
 
 The JSON report retains the original research records and adds the shortlist separately. The selection step is a proposal queue only; all factual, rights and human-approval gates remain unchanged.
+
+## Persistent editorial history and approval API
+
+Editorial shortlist proposals can now be stored in PostgreSQL, reviewed through authenticated API endpoints and tracked in an append-only decision log. This is an API-first admin backend; the repository does not yet contain a graphical editorial dashboard.
+
+### Database setup
+
+Apply the new migration once to the BCS database configured by `DATABASE_URL`:
+
+    psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/002_editorial_topic_history.sql
+
+If the local URL uses SQLAlchemy's `postgresql+asyncpg://` scheme, use a libpq-compatible `postgresql://` URL with the same host, database and credentials for the `psql` command. The API itself accepts the SQLAlchemy asyncpg URL.
+
+The migration creates:
+
+- `editorial_topic_records`: persistent source/headline identity, triage score, suggested pillar, editorial status, fact-check status, rights status, approval status and publication status.
+- `editorial_topic_decisions`: append-only decision events with actor, notes, timestamp and a snapshot of the record after the decision.
+
+Topic identity is a SHA-256 key derived from the canonical HTTPS source URL (tracking query strings and fragments are ignored), falling back to a normalized title. Re-ingesting the same topic updates research metadata and last-seen time but **does not reset** existing editorial, fact-check, rights, approval or publication decisions.
+
+### Ingest and deduplicate against the database
+
+Start the API after configuring `DATABASE_URL` and `AI_RESEARCH_ADMIN_TOKEN` in the local, git-ignored `.env`:
+
+    uvicorn app.main:app --reload
+
+Run discovery and use the persisted history to exclude previously selected or published topics:
+
+    python scripts/research_official_tennis_news.py --max-leads 10 --selection-limit 5 --api-history
+
+The history endpoint includes topics marked selected or published. A generated JSON shortlist can then be persisted:
+
+    python scripts/sync_editorial_shortlist.py --report .cache/tennis-news-research.json
+
+The sync command requires the same administrator token and the API URL configured by `EDITORIAL_API_BASE_URL` (default `http://127.0.0.1:8000`). It imports only the shortlist, not raw article bodies. Re-running it is idempotent by canonical topic identity and preserves existing decisions.
+
+### Protected endpoints
+
+All endpoints below require `Authorization: Bearer <AI_RESEARCH_ADMIN_TOKEN>`:
+
+- `GET /api/v1/editorial/topics` — list topics; optional `status` and `limit` filters.
+- `GET /api/v1/editorial/topics/history` — compact list of selected/published topics for duplicate avoidance.
+- `POST /api/v1/editorial/topics/ingest` — persist up to 20 shortlist proposals.
+- `POST /api/v1/editorial/topics/{id}/decisions` — record one editorial decision.
+- `GET /api/v1/editorial/topics/{id}/decisions` — read the decision audit trail.
+
+Supported decisions:
+
+- `select`, `reject`, `defer` — editorial selection state.
+- `mark_fact_checked` — records a human fact-check completion.
+- `clear_rights` — records that media rights have been reviewed and cleared.
+- `approve` — allowed only after fact-check status is verified and rights are cleared.
+- `mark_published` — records an already completed publication; allowed only after fact-check, rights clearance and human approval.
+
+The API does not publish or queue content. `mark_published` is an audit action, not an upload action. The decision log records every accepted change. The shared admin token is a single-operator gate, not multi-user identity; actor attribution remains `admin` until a proper user/authentication system is implemented. Do not expose these endpoints publicly without stronger identity, CSRF and rate-limit controls.
+
+Database migration is not automatically applied at app startup. Until the migration has been run against the intended BCS database, the history endpoints return HTTP 503 rather than silently falling back to an in-memory or file-based store.
