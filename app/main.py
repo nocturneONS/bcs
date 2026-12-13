@@ -1,3 +1,5 @@
+import hmac
+
 from editorial.ai_provider import (
     AIProviderError,
     GeminiFreeProvider,
@@ -5,7 +7,7 @@ from editorial.ai_provider import (
 )
 from editorial.drafting import build_editorial_draft
 from editorial.models import EditorialDraftRequest
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 
 from app.settings import settings
 from archive_connector.client import load_sync_manifest
@@ -82,8 +84,16 @@ async def editorial_ai_status() -> dict[str, object]:
 
 
 @app.post("/api/v1/editorial/research-assist")
-async def editorial_research_assist(request: ResearchAssistRequest) -> dict[str, object]:
-    """Turn supplied excerpts into traceable candidate claims for human review."""
+async def editorial_research_assist(
+    request: ResearchAssistRequest,
+    authorization: str | None = Header(default=None),
+) -> dict[str, object]:
+    """Internal-only research assistance; requires an administrator bearer token."""
+    expected_token = settings.ai_research_admin_token
+    if not expected_token or not authorization or not hmac.compare_digest(
+        authorization, f"Bearer {expected_token}"
+    ):
+        raise HTTPException(status_code=401, detail="Administrator authorization required.")
     if not settings.ai_enabled:
         raise HTTPException(status_code=503, detail="AI research assistance is disabled.")
     if not settings.gemini_api_key:
