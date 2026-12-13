@@ -96,6 +96,8 @@ class PlayerArchiveProfile(BaseModel):
     form_last_10: list[str] = Field(default_factory=list)
     surface_records: dict[str, dict[str, int | float]] = Field(default_factory=dict)
     season_records: dict[str, dict[str, int | float]] = Field(default_factory=dict)
+    surface_metrics: dict[str, dict[str, float]] = Field(default_factory=dict)
+    season_metrics: dict[str, dict[str, float]] = Field(default_factory=dict)
     competitions: dict[str, int] = Field(default_factory=dict)
     metrics: dict[str, float] = Field(default_factory=dict)
     source_providers: dict[str, int] = Field(default_factory=dict)

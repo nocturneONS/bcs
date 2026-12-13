@@ -150,6 +150,12 @@ def test_player_profiles_aggregate_form_surfaces_and_seasons(tmp_path: Path) -> 
     assert player_one.surface_records["Clay"]["losses"] == 1
     assert set(player_one.season_records) == {"2025"}
     assert player_one.metrics["aces_per_match"] == 7.5
+    assert player_one.metrics["first_serve_in_pct"] == 60.71
+    assert player_one.metrics["first_serve_points_won_pct"] == 67.65
+    assert player_one.metrics["second_serve_points_won_pct"] == 50.0
+    assert player_one.surface_metrics["Hard"]["first_serve_points_won_pct"] == 70.0
+    assert player_one.surface_metrics["Clay"]["first_serve_points_won_pct"] == 65.79
+    assert player_one.season_metrics["2025"]["aces_per_match"] == 7.5
     assert player_one.latest_ranking == 12
     assert player_one.form_last_10 == ["L", "W"]
     assert player_one.commercial_publication_allowed is False
@@ -162,3 +168,37 @@ def test_registry_blocks_every_unreviewed_provider() -> None:
     assert commercial_provider_approved("TNS", registry) is False
     assert commercial_provider_approved("LEGACY_UNATTRIBUTED", registry) is False
     assert commercial_provider_approved("UNKNOWN", registry) is False
+
+
+def test_normalized_stats_map_advanced_serve_and_return_metrics() -> None:
+    from archive_connector.reader import _normalized_stats
+
+    stats = _normalized_stats(
+        {
+            "stat_aces_a": "10",
+            "stat_dblflt_a": "2",
+            "stat_totservplayed_a": "55",
+            "stat_ptsplayed1stserv_a": "35",
+            "stat_ptswon1stserv_a": "25",
+            "stat_ptstotwonserv_a": "40",
+            "stat_servgamesplayed_a": "10",
+            "stat_service_games_won_a": "9",
+            "stat_return_games_played_a": "11",
+            "stat_return_games_won_a": "4",
+            "stat_breakptsplayed_a": "8",
+            "stat_breakptsconv_a": "3",
+            "stat_advanced_shot_stats_winners_total_a": "22",
+            "stat_advanced_shot_stats_unforced_errors_total_a": "14",
+        },
+        "a",
+    )
+
+    assert stats["second_serve_points_won"] == 15
+    assert stats["first_serve_in_pct"] == 63.64
+    assert stats["first_serve_points_won_pct"] == 71.43
+    assert stats["second_serve_points_won_pct"] == 75.0
+    assert stats["service_points_won_pct"] == 72.73
+    assert stats["service_games_won_pct"] == 90.0
+    assert stats["return_games_won_pct"] == 36.36
+    assert stats["winners"] == 22
+    assert stats["unforced_errors"] == 14

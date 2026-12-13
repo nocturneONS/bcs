@@ -36,6 +36,15 @@ NORMALIZED_STAT_ALIASES = {
         "ptswon1stserv",
         "advanced_serve_stats_first_serve_won",
     ),
+    "second_serve_points_won": (
+        "second_serve_points_won",
+        "advanced_serve_stats_second_serve_won",
+    ),
+    "service_points_won": ("total_service_points_won", "ptstotwonserv"),
+    "service_games_played": ("service_games_played", "servgamesplayed"),
+    "service_games_won": ("service_games_won",),
+    "return_games_played": ("return_games_played", "returngamesplayed"),
+    "return_games_won": ("return_games_won", "returngameswon"),
     "break_points_saved": (
         "break_points_saved",
         "advanced_break_point_stats_break_points_saved",
@@ -44,7 +53,12 @@ NORMALIZED_STAT_ALIASES = {
         "break_points_faced",
         "advanced_break_point_stats_break_points_faced",
     ),
-    "service_points_won": ("total_service_points_won", "ptstotwonserv"),
+    "break_points_created": ("break_points_created",),
+    "break_points_won": ("break_points_won",),
+    "winners": ("total_winners", "advanced_shot_stats_winners_total"),
+    "unforced_errors": ("total_unforced_errors", "advanced_shot_stats_unforced_errors_total"),
+    "total_points_won": ("total_points_won", "totptswon"),
+    "return_points_won": ("total_return_points_won",),
 }
 
 
@@ -90,6 +104,26 @@ def _provider_for(path: str, raw_provider: object) -> str:
 def _add_derived_stats(stats: dict[str, float]) -> dict[str, float]:
     result = dict(stats)
 
+    # Some normalized feeds expose total service points won rather than a
+    # dedicated second-serve total. Derive the missing component only when the
+    # inputs are sufficient.
+    if (
+        "second_serve_points_won" not in result
+        and "service_points_won" in result
+        and "first_serve_points_won" in result
+    ):
+        result["second_serve_points_won"] = max(
+            0.0, result["service_points_won"] - result["first_serve_points_won"]
+        )
+    if (
+        "service_points_won" not in result
+        and "first_serve_points_won" in result
+        and "second_serve_points_won" in result
+    ):
+        result["service_points_won"] = (
+            result["first_serve_points_won"] + result["second_serve_points_won"]
+        )
+
     def ratio(key: str, numerator: str, denominator: str) -> None:
         top, bottom = result.get(numerator), result.get(denominator)
         if top is not None and bottom is not None and bottom > 0:
@@ -103,13 +137,11 @@ def _add_derived_stats(stats: dict[str, float]) -> dict[str, float]:
             result["second_serve_points_won_pct"] = round(
                 result["second_serve_points_won"] / second_serve_attempts * 100, 2
             )
-        if "first_serve_points_won" in result and "second_serve_points_won" in result:
-            result["service_points_won_pct"] = round(
-                (result["first_serve_points_won"] + result["second_serve_points_won"])
-                / result["service_points_played"] * 100,
-                2,
-            ) if result["service_points_played"] > 0 else 0.0
+    ratio("service_points_won_pct", "service_points_won", "service_points_played")
     ratio("break_points_saved_pct", "break_points_saved", "break_points_faced")
+    ratio("service_games_won_pct", "service_games_won", "service_games_played")
+    ratio("return_games_won_pct", "return_games_won", "return_games_played")
+
     if "aces" in result and result.get("service_games_played", 0) > 0:
         result["aces_per_service_game"] = round(
             result["aces"] / result["service_games_played"], 3

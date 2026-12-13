@@ -28,6 +28,18 @@ def _identity(match: NormalizedMatch, player: PlayerMatchSnapshot) -> tuple[str,
     return group, f"{group}:name:{_normalize_name(player.name)}"
 
 
+def _empty_segment() -> dict:
+    return {
+        "matches": 0,
+        "wins": 0,
+        "losses": 0,
+        "duration_total": 0.0,
+        "duration_matches": 0,
+        "stat_totals": defaultdict(float),
+        "stat_counts": defaultdict(int),
+    }
+
+
 def _empty_bucket(match: NormalizedMatch, player: PlayerMatchSnapshot) -> dict:
     return {
         "identity_key": _identity(match, player)[1],
@@ -46,8 +58,8 @@ def _empty_bucket(match: NormalizedMatch, player: PlayerMatchSnapshot) -> dict:
         "wins": 0,
         "losses": 0,
         "form": [],
-        "surface": defaultdict(lambda: {"matches": 0, "wins": 0, "losses": 0}),
-        "season": defaultdict(lambda: {"matches": 0, "wins": 0, "losses": 0}),
+        "surface": defaultdict(_empty_segment),
+        "season": defaultdict(_empty_segment),
         "competitions": defaultdict(int),
         "provider_counts": defaultdict(int),
         "commercial_flags": [],
@@ -58,7 +70,25 @@ def _empty_bucket(match: NormalizedMatch, player: PlayerMatchSnapshot) -> dict:
     }
 
 
-def _update_profile(bucket: dict, match: NormalizedMatch, player: PlayerMatchSnapshot, won: bool) -> None:
+def _accumulate_match_metrics(
+    aggregate: dict,
+    match: NormalizedMatch,
+    player: PlayerMatchSnapshot,
+) -> None:
+    if match.duration_minutes is not None:
+        aggregate["duration_total"] += match.duration_minutes
+        aggregate["duration_matches"] += 1
+    for metric, value in player.stats.items():
+        aggregate["stat_totals"][metric] += value
+        aggregate["stat_counts"][metric] += 1
+
+
+def _update_profile(
+    bucket: dict,
+    match: NormalizedMatch,
+    player: PlayerMatchSnapshot,
+    won: bool,
+) -> None:
     bucket["match_count"] += 1
     bucket["wins" if won else "losses"] += 1
     bucket["form"].append((match.match_date, "W" if won else "L"))
@@ -86,31 +116,36 @@ def _update_profile(bucket: dict, match: NormalizedMatch, player: PlayerMatchSna
     season_record = bucket["season"][str(match.match_date.year)]
     season_record["matches"] += 1
     season_record["wins" if won else "losses"] += 1
+
+    _accumulate_match_metrics(bucket, match, player)
+    _accumulate_match_metrics(surface_record, match, player)
+    _accumulate_match_metrics(season_record, match, player)
+
     bucket["competitions"][match.tour] += 1
     bucket["provider_counts"][match.source_provider] += 1
     bucket["commercial_flags"].append(match.commercial_publication_allowed)
-
-    if match.duration_minutes is not None:
-        bucket["duration_total"] += match.duration_minutes
-        bucket["duration_matches"] += 1
-
-    for metric, value in player.stats.items():
-        bucket["stat_totals"][metric] += value
-        bucket["stat_counts"][metric] += 1
 
 
 def _percent(wins: int, matches: int) -> float:
     return round(wins / matches * 100, 2) if matches else 0.0
 
 
-def _profile_metrics(bucket: dict) -> dict[str, float]:
-    totals = bucket["stat_totals"]
+def _profile_metrics(aggregate: dict) -> dict[str, float]:
+    totals = aggregate["stat_totals"]
+    counts = aggregate["stat_counts"]
     metrics: dict[str, float] = {}
+
     for stat, label in (
         ("aces", "aces_per_match"),
         ("double_faults", "double_faults_per_match"),
+        ("winners", "winners_per_match"),
+        ("unforced_errors", "unforced_errors_per_match"),
+        ("total_points_won", "total_points_won_per_match"),
+        ("return_points_won", "return_points_won_per_match"),
+        ("break_points_created", "break_points_created_per_match"),
+        ("break_points_won", "break_points_won_per_match"),
     ):
-        count = bucket["stat_counts"].get(stat, 0)
+        count = counts.get(stat, 0)
         if count:
             metrics[label] = round(totals[stat] / count, 2)
 
@@ -121,32 +156,64 @@ def _profile_metrics(bucket: dict) -> dict[str, float]:
 
     ratio("first_serve_in_pct", "first_serves_in", "service_points_played")
     ratio("first_serve_points_won_pct", "first_serve_points_won", "first_serves_in")
-    second_attempts = (
+
+    second_serve_attempts = (
         totals.get("service_points_played", 0.0) - totals.get("first_serves_in", 0.0)
     )
-    if second_attempts > 0:
-        metrics["second_serve_points_won_pct"] = round(
-            totals.get("second_serve_points_won", 0.0) / second_attempts * 100, 2
-        )
+    if second_serve_attempts > 0:
+        second_serve_won = totals.get("second_serve_points_won")
+        if second_serve_won is None:
+            service_won = totals.get("service_points_won")
+            first_won = totals.get("first_serve_points_won")
+            second_serve_won = (
+                max(0.0, service_won - first_won)
+                if service_won is not None and first_won is not None else None
+            )
+        if second_serve_won is not None:
+            metrics["second_serve_points_won_pct"] = round(
+                second_serve_won / second_serve_attempts * 100, 2
+            )
+
+    service_points_won = totals.get("service_points_won")
+    if service_points_won is None:
+        first_won = totals.get("first_serve_points_won")
+        second_won = totals.get("second_serve_points_won")
+        if first_won is not None and second_won is not None:
+            service_points_won = first_won + second_won
     service_points = totals.get("service_points_played", 0.0)
-    if service_points > 0:
-        metrics["service_points_won_pct"] = round(
-            (
-                totals.get("first_serve_points_won", 0.0)
-                + totals.get("second_serve_points_won", 0.0)
-            ) / service_points * 100,
-            2,
-        )
+    if service_points_won is not None and service_points > 0:
+        metrics["service_points_won_pct"] = round(service_points_won / service_points * 100, 2)
+
     ratio("break_points_saved_pct", "break_points_saved", "break_points_faced")
-    if bucket["duration_matches"]:
+    ratio("service_games_won_pct", "service_games_won", "service_games_played")
+    ratio("return_games_won_pct", "return_games_won", "return_games_played")
+
+    for stat, label in (
+        ("aces", "aces_per_service_game"),
+        ("double_faults", "double_faults_per_service_game"),
+    ):
+        service_games = totals.get("service_games_played", 0.0)
+        if service_games > 0 and stat in totals:
+            metrics[label] = round(totals[stat] / service_games, 3)
+
+    if aggregate["duration_matches"]:
         metrics["average_match_duration_minutes"] = round(
-            bucket["duration_total"] / bucket["duration_matches"], 2
+            aggregate["duration_total"] / aggregate["duration_matches"], 2
         )
     return metrics
 
 
+def _record_summary(segment: dict) -> dict[str, int | float]:
+    return {
+        "matches": segment["matches"],
+        "wins": segment["wins"],
+        "losses": segment["losses"],
+        "win_percentage": _percent(segment["wins"], segment["matches"]),
+    }
+
+
 def build_player_profiles(matches: list[NormalizedMatch]) -> list[PlayerArchiveProfile]:
-    """Aggregate form, surface splits, seasons, rankings and serve metrics.
+    """Aggregate form, surface splits, seasons, rankings and detailed match metrics.
 
     ATP and Challenger participants share the ATP player universe when the
     underlying archive ID is the same. Exact IDs are preferred over names.
@@ -195,17 +262,19 @@ def build_player_profiles(matches: list[NormalizedMatch]) -> list[PlayerArchiveP
     profiles: list[PlayerArchiveProfile] = []
     for identity_key, bucket in buckets.items():
         surface_records = {
-            key: {
-                **value,
-                "win_percentage": _percent(value["wins"], value["matches"]),
-            }
+            key: _record_summary(value)
             for key, value in sorted(bucket["surface"].items())
         }
         season_records = {
-            key: {
-                **value,
-                "win_percentage": _percent(value["wins"], value["matches"]),
-            }
+            key: _record_summary(value)
+            for key, value in sorted(bucket["season"].items())
+        }
+        surface_metrics = {
+            key: _profile_metrics(value)
+            for key, value in sorted(bucket["surface"].items())
+        }
+        season_metrics = {
+            key: _profile_metrics(value)
             for key, value in sorted(bucket["season"].items())
         }
         form = [result for _, result in sorted(bucket["form"], reverse=True)[:10]]
@@ -230,6 +299,8 @@ def build_player_profiles(matches: list[NormalizedMatch]) -> list[PlayerArchiveP
                 form_last_10=form,
                 surface_records=surface_records,
                 season_records=season_records,
+                surface_metrics=surface_metrics,
+                season_metrics=season_metrics,
                 competitions=dict(sorted(bucket["competitions"].items())),
                 metrics=_profile_metrics(bucket),
                 source_providers=dict(sorted(bucket["provider_counts"].items())),
