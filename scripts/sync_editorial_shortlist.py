@@ -16,7 +16,7 @@ def main() -> int:
     parser.add_argument(
         "--report",
         type=Path,
-        default=Path(".cache/tennis-news-research.json"),
+        default=Path(".cache/evergreen-tennis-research.json"),
     )
     args = parser.parse_args()
 
