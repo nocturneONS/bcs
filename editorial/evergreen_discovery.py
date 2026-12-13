@@ -200,15 +200,25 @@ def discover_evergreen_sources(
         raise ValueError("limit must be between 1 and 30")
     if not 1 <= per_source <= 5:
         raise ValueError("per_source must be between 1 and 5")
-    results, errors, seen = [], [], set()
+    buckets, errors = [], []
     for source in PUBLISHER_SOURCES:
         try:
             print(f"Checking {source.name}...", flush=True)
-            for item in _fetch(client, source, per_source):
-                if item.url not in seen:
-                    seen.add(item.url)
-                    results.append(item)
+            buckets.append(_fetch(client, source, per_source))
         except (httpx.HTTPError, ET.ParseError, ValueError) as exc:
             errors.append(f"{source.name}: {type(exc).__name__}: {str(exc)[:180]}")
             print(f"Skipped {source.name}: {type(exc).__name__}", flush=True)
+            buckets.append([])
+
+    # Round-robin the publishers so the first few feeds cannot crowd out
+    # official Grand Slam sources when the requested limit is small.
+    results, seen = [], set()
+    max_items = max((len(bucket) for bucket in buckets), default=0)
+    for index in range(max_items):
+        for bucket in buckets:
+            if index < len(bucket):
+                item = bucket[index]
+                if item.url not in seen:
+                    seen.add(item.url)
+                    results.append(item)
     return results[:limit], errors
