@@ -66,9 +66,16 @@ def test_rejects_non_official_and_wrong_content_type():
 
 def test_rejects_redirect_outside_official_host():
     def handler(request):
+        if request.url.host == "www.atptour.com":
+            return httpx.Response(
+                302,
+                headers={"location": "https://evil.example/steal"},
+                request=request,
+            )
         return httpx.Response(
-            302,
-            headers={"location": "https://evil.example/steal"},
+            200,
+            text="<html><p>This is an external page that must never be accepted.</p></html>",
+            headers={"content-type": "text/html"},
             request=request,
         )
 
