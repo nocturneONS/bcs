@@ -15,7 +15,7 @@ BetterCourtSide uses the first-party platform APIs directly. No third-party publ
 
 The YouTube Data API adapter supports channel identity verification, uploads-playlist inventory, privacy audit and changing non-private uploads to private. Shorts are part of the uploads playlist, so they are included in the same inventory.
 
-The video update changes status.privacyStatus to private while explicitly preserving the other writable status fields returned by YouTube (where available). It does not update titles, descriptions, tags, playlists or channel settings.
+The video update changes status.privacyStatus to private while explicitly preserving the other writable status fields returned by YouTube (where available). It does not update titles, descriptions, tags, playlists or channel settings. Records with an unknown privacy state are skipped rather than changed.
 
 OAuth scopes:
 - youtube.upload for the existing Shorts uploader.
@@ -35,7 +35,9 @@ After reviewing it, apply the approved SprayLore archival action with:
 
     python scripts/audit_and_archive_youtube_uploads.py --apply --confirm-channel-handle @SprayLore
 
-The command checks both the exact configured channel handle and channel ID. It changes only non-private uploads published before the cutoff, confirmed by the explicit apply flag and exact channel-handle confirmation. It never deletes videos or playlists and skips private uploads. Missing/deleted video IDs are reported but not changed. After an apply, the report is refreshed to show final visibility.
+The command checks both the exact configured channel handle and channel ID. It changes only public/unlisted uploads published before the cutoff, confirmed by the explicit apply flag and exact channel-handle confirmation. It never deletes videos or playlists and skips private or unknown-status uploads. Missing/deleted video IDs are reported but not changed. After an apply, the report is refreshed to show final visibility.
+
+A manual GitHub Actions workflow is also available: YouTube legacy upload privacy archive. Its default run is dry-run only and uploads the audit JSON as an artifact. To apply the already-approved archival action, choose Apply and type @SprayLore exactly. The workflow never enables publishing flags. The repository secret named YOUTUBE_TOKEN_JSON must contain a newly authorized token with youtube.force-ssl.
 
 ## Instagram Reels
 
