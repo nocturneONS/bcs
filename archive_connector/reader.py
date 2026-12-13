@@ -58,7 +58,7 @@ NORMALIZED_STAT_ALIASES = {
     "winners": ("total_winners", "advanced_shot_stats_winners_total"),
     "unforced_errors": ("total_unforced_errors", "advanced_shot_stats_unforced_errors_total"),
     "total_points_won": ("total_points_won", "totptswon"),
-    "return_points_won": ("total_return_points_won",),,
+    "return_points_won": ("total_return_points_won",),
     "break_points_won": (
         "break_points_won",
         "breakptsconv",
