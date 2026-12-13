@@ -202,7 +202,7 @@ def main() -> int:
             history.extend(row for row in api_history if isinstance(row, dict))
             print(f"Loaded {len(api_history)} previously selected/published topics from BCS API.")
         except (httpx.HTTPError, ValueError) as exc:
-            parser.exit(2, f"Could not load editorial history from BCS API: {exc}\\n")
+            parser.exit(2, f"Could not load editorial history from BCS API: {exc}\n")
 
     try:
         report = asyncio.run(
