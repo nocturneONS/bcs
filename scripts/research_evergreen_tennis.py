@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build tennis editorial research packs from six approved publishers."""
+"""Build tennis editorial research packs from five publishers and optional player archives."""
 from __future__ import annotations
 
 import argparse
@@ -30,6 +30,10 @@ async def build_report(
     *,
     selection_limit: int,
     history: list[dict[str, object]],
+    player_names: list[str] | None = None,
+    archive_tournament: str | None = None,
+    archive_years: list[int] | None = None,
+    archive_cache_dir: str | None = None,
 ) -> dict[str, object]:
     if not settings.ai_enabled:
         raise RuntimeError("AI is disabled. Set AI_ENABLED=true for this internal research run.")
@@ -146,6 +150,22 @@ async def build_report(
         }
 
     shortlist = build_editorial_shortlist(ranked, limit=selection_limit, history=history)
+    player_archive_research: list[dict[str, object]] = []
+    if player_names:
+        from archive_connector.player_research import build_player_archive_research
+        from archive_connector.reader import load_cached_matches
+
+        cache_dir = archive_cache_dir or settings.predyktor_archive_cache_dir
+        archive_matches = load_cached_matches(cache_dir)
+        player_archive_research = [
+            build_player_archive_research(
+                archive_matches,
+                player_name=name,
+                tournament=archive_tournament,
+                years=archive_years,
+            )
+            for name in player_names
+        ]
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "workflow": "publisher_feeds_to_gemini_research_to_editorial_shortlist",
@@ -153,6 +173,7 @@ async def build_report(
         "items": items,
         "ranked_topics": ranked,
         "editorial_shortlist": shortlist,
+        "player_archive_research": player_archive_research,
         "source_policy": {
             "publishers": [source.name for source in PUBLISHER_SOURCES],
             "article_text_license": "publisher_terms_not_assessed",
@@ -178,6 +199,16 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=12)
     parser.add_argument("--selection-limit", type=int, default=5)
     parser.add_argument("--api-history", action="store_true")
+    parser.add_argument(
+        "--player-name", action="append", default=[],
+        help="Add an exact player name for optional PREDYKTOR archive research; may be repeated.",
+    )
+    parser.add_argument("--player-archive-tournament", default="")
+    parser.add_argument(
+        "--player-archive-years", default="",
+        help="Optional comma-separated archive seasons, e.g. 2021,2026.",
+    )
+    parser.add_argument("--player-archive-cache-dir", default="")
     parser.add_argument(
         "--output", type=Path, default=Path(".cache/evergreen-tennis-research.json")
     )
@@ -210,8 +241,20 @@ def main() -> int:
             parser.exit(2, f"Could not load editorial history from BCS API: {exc}\n")
 
     try:
+        archive_years = [
+            int(value.strip()) for value in args.player_archive_years.split(",")
+            if value.strip()
+        ]
         report = asyncio.run(
-            build_report(args.limit, selection_limit=args.selection_limit, history=history)
+            build_report(
+                args.limit,
+                selection_limit=args.selection_limit,
+                history=history,
+                player_names=args.player_name,
+                archive_tournament=args.player_archive_tournament or None,
+                archive_years=archive_years or None,
+                archive_cache_dir=args.player_archive_cache_dir or None,
+            )
         )
     except (RuntimeError, ValueError, httpx.HTTPError) as exc:
         parser.exit(2, f"Publisher research run failed: {exc}\n")
@@ -229,6 +272,12 @@ def main() -> int:
     print(f"Editorial shortlist: {shortlist['selected_count']} topics.")
     print(f"Report: {args.output}")
     print("Claims remain unverified; publisher terms and media rights remain subject to review.")
+    if report["player_archive_research"]:
+        for dossier in report["player_archive_research"]:
+            print(
+                f"Archive research: {dossier['player']} — {dossier['match_count']} matches; "
+                f"rights={dossier['rights']['status']}."
+            )
     print("No draft was queued or published.")
     return 0
 
