@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS platform_metrics (
     variant_id UUID NOT NULL REFERENCES platform_variants(id) ON DELETE CASCADE,
     captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     views BIGINT,
+    engaged_views BIGINT,
     reach BIGINT,
     likes BIGINT,
     comments BIGINT,
@@ -100,7 +101,10 @@ CREATE TABLE IF NOT EXISTS platform_metrics (
     saves BIGINT,
     watch_time_seconds NUMERIC(14,2),
     average_view_duration_seconds NUMERIC(10,2),
+    average_view_percentage NUMERIC(8,4),
     subscribers_gained BIGINT,
+    subscribers_lost BIGINT,
+    creator_content_type TEXT,
     raw_metrics JSONB NOT NULL DEFAULT '{}'::jsonb
 );
 
