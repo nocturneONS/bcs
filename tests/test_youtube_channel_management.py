@@ -1,5 +1,6 @@
 from platforms.youtube.channel_management import (
     YouTubeUpload,
+    list_channel_playlists,
     list_channel_uploads,
     make_uploads_private,
 )
@@ -32,6 +33,52 @@ class PlaylistItems:
             {"contentDetails": {"videoId": "unlisted-1"}, "snippet": {}},
             {"contentDetails": {"videoId": "unknown-1"}, "snippet": {}},
         ]})
+
+
+class Playlists:
+    def __init__(self):
+        self.calls = []
+
+    def list(self, **kwargs):
+        self.calls.append(kwargs)
+        if kwargs.get("pageToken") == "page-2":
+            return Request({"items": [{
+                "id": "PL-private",
+                "snippet": {
+                    "title": "Old drafts",
+                    "description": "Private archive",
+                    "publishedAt": "2021-02-01T00:00:00Z",
+                },
+                "status": {"privacyStatus": "private"},
+                "contentDetails": {"itemCount": 2},
+            }]})
+        return Request({
+            "items": [
+                {
+                    "id": "PL-public",
+                    "snippet": {
+                        "title": "Public collection",
+                        "description": "A public playlist",
+                        "publishedAt": "2020-01-01T00:00:00Z",
+                    },
+                    "status": {"privacyStatus": "public"},
+                    "contentDetails": {"itemCount": 8},
+                },
+                {
+                    "id": "PL-unlisted",
+                    "snippet": {"title": "Unlisted collection"},
+                    "status": {"privacyStatus": "unlisted"},
+                    "contentDetails": {"itemCount": "3"},
+                },
+                {
+                    "id": "PL-unknown",
+                    "snippet": {"title": "Unknown state"},
+                    "status": {},
+                    "contentDetails": {},
+                },
+            ],
+            "nextPageToken": "page-2",
+        })
 
 
 class Videos:
@@ -77,12 +124,16 @@ class Videos:
 class YouTube:
     def __init__(self):
         self.video_resource = Videos()
+        self.playlist_resource = Playlists()
 
     def channels(self):
         return Channels()
 
     def playlistItems(self):
         return PlaylistItems()
+
+    def playlists(self):
+        return self.playlist_resource
 
     def videos(self):
         return self.video_resource
@@ -109,6 +160,28 @@ def test_inventory_uses_channel_uploads_playlist_and_reports_visibility(monkeypa
         "selfDeclaredMadeForKids": False,
         "containsSyntheticMedia": True,
     }
+
+
+def test_playlist_inventory_is_read_only_and_paginates(monkeypatch):
+    from app.settings import settings
+    monkeypatch.setattr(settings, "youtube_expected_channel_handle", "@SprayLore")
+    monkeypatch.setattr(settings, "youtube_expected_channel_id", "UC-test")
+    youtube = YouTube()
+
+    audit = list_channel_playlists(youtube)
+    report = audit.to_dict()
+
+    assert audit.channel["channel_id"] == "UC-test"
+    assert report["playlist_count"] == 4
+    assert report["privacy_counts"] == {
+        "public": 1, "unlisted": 1, "private": 1, "unknown": 1
+    }
+    assert [item["title"] for item in report["playlists"]] == [
+        "Public collection", "Unlisted collection", "Unknown state", "Old drafts"
+    ]
+    assert [item["item_count"] for item in report["playlists"]] == [8, 3, 0, 2]
+    assert [call["mine"] for call in youtube.playlist_resource.calls] == [True, True]
+    assert youtube.video_resource.updates == []
 
 
 def test_private_archival_updates_only_public_and_unlisted_uploads():
