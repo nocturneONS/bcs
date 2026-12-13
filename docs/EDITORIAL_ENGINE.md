@@ -65,3 +65,12 @@ After setting `AI_ENABLED=true`, `GEMINI_API_KEY`, `AI_RESEARCH_ADMIN_TOKEN`, an
     python scripts/test_gemini_connection.py
 
 The script sends one synthetic excerpt (no real tennis facts or private data), validates the provider response against the editorial schema, and prints only the model name and pass/fail summary. It never prints credentials. It does not publish, queue, or persist anything. A successful test confirms that this local environment can reach the configured Gemini model; it does not verify the account's future quota or guarantee availability beyond Google's current Free tier limits.
+
+
+## Protected endpoint smoke test
+
+After the local API settings are configured, run:
+
+    python scripts/test_research_assist_endpoint.py
+
+This uses FastAPI's in-process test client and sends one synthetic excerpt through the actual protected `POST /api/v1/editorial/research-assist` route. It verifies the admin-token gate, provider call, response schema and the mandatory human-review / no-queue statuses. It never prints credentials or source text and does not publish or persist content.
