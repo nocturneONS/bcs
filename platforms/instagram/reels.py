@@ -12,10 +12,13 @@ class InstagramReelMetadata(BaseModel):
 def build_reel_payload(metadata: InstagramReelMetadata, video_url: str) -> dict[str, object]:
     if not video_url.startswith("https://"):
         raise ValueError("Instagram publishing requires a publicly reachable HTTPS video URL.")
-    return {
+
+    payload: dict[str, object] = {
         "media_type": "REELS",
         "video_url": video_url,
         "caption": metadata.caption,
         "share_to_feed": metadata.share_to_feed,
-        "cover_url": metadata.cover_url,
     }
+    if metadata.cover_url:
+        payload["cover_url"] = metadata.cover_url
+    return payload
