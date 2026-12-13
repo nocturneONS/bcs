@@ -7,6 +7,7 @@ from editorial.ai_provider import (
 )
 from editorial.drafting import build_editorial_draft
 from editorial.models import EditorialDraftRequest
+from editorial.workflow import EditorialWorkflowRequest, prepare_editorial_workflow
 from fastapi import FastAPI, Header, HTTPException
 
 from app.settings import settings
@@ -76,7 +77,7 @@ async def editorial_ai_status() -> dict[str, object]:
     return {
         "enabled": settings.ai_enabled,
         "provider": "google_gemini",
-        "model": provider.last_model or settings.gemini_model,
+        "model": settings.gemini_model,
         "api_key_configured": bool(settings.gemini_api_key),
         "mode": "free_model_allowlist_only",
         "publishing_enabled": settings.publishing_enabled,
@@ -116,5 +117,41 @@ async def editorial_research_assist(
         "editorial_status": "needs_human_review",
         "fact_check_status": "pending_human_fact_check",
         "publish_status": "not_queued",
-        "model": settings.gemini_model,
+        "model": provider.last_model or settings.gemini_model,
+    }
+
+
+
+@app.post("/api/v1/editorial/workflow/prepare")
+async def prepare_editorial_draft(
+    request: EditorialWorkflowRequest,
+    authorization: str | None = Header(default=None),
+) -> dict[str, object]:
+    """Run AI research suggestions and build a draft only from editor-supplied facts."""
+    expected_token = settings.ai_research_admin_token
+    if not expected_token or not authorization or not hmac.compare_digest(
+        authorization, f"Bearer {expected_token}"
+    ):
+        raise HTTPException(status_code=401, detail="Administrator authorization required.")
+    if not settings.ai_enabled:
+        raise HTTPException(status_code=503, detail="AI research assistance is disabled.")
+    if not settings.gemini_api_key:
+        raise HTTPException(status_code=503, detail="Gemini API key is not configured.")
+
+    try:
+        provider = GeminiFreeProvider(
+            api_key=settings.gemini_api_key,
+            model=settings.gemini_model,
+            timeout_seconds=settings.gemini_request_timeout_seconds,
+        )
+        result = await prepare_editorial_workflow(request, provider)
+    except ValueError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except AIProviderError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+    return {
+        **result.model_dump(mode="json"),
+        "model": provider.last_model or settings.gemini_model,
+        "publishing_enabled": settings.publishing_enabled,
     }
