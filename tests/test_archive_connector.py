@@ -153,6 +153,10 @@ def test_player_profiles_aggregate_form_surfaces_and_seasons(tmp_path: Path) -> 
     assert player_one.metrics["first_serve_in_pct"] == 60.71
     assert player_one.metrics["first_serve_points_won_pct"] == 67.65
     assert player_one.metrics["second_serve_points_won_pct"] == 50.0
+    # Legacy data has service games played, but not service games won.
+    # Do not publish a false 0% ratio when the numerator is unavailable.
+    assert "service_games_won_pct" not in player_one.metrics
+    assert "service_games_won_pct" not in player_one.season_metrics["2025"]
     assert player_one.surface_metrics["Hard"]["first_serve_points_won_pct"] == 70.0
     assert player_one.surface_metrics["Clay"]["first_serve_points_won_pct"] == 65.79
     assert player_one.season_metrics["2025"]["aces_per_match"] == 7.5
