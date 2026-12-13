@@ -26,6 +26,15 @@ Request only scopes needed by the enabled features. BetterCourtSide does not use
 8. Sign in with the Google identity that owns/manages the intended YouTube channel. Confirm the channel list printed by the script includes the channel you intend to use.
 9. Store the resulting token only in the local `.secrets/` directory or a secret manager in production.
 
+## GitHub Actions authentication check
+1. In the repository, open **Settings → Secrets and variables → Actions**.
+2. Create a repository secret named `YOUTUBE_TOKEN_JSON`.
+3. Paste the complete contents of the local `.secrets/youtube-token.json` file into the secret value. Never paste it into an issue, commit, or chat.
+4. In **Actions**, run **YouTube OAuth channel check** manually.
+5. The workflow must report the expected channel `@SprayLore` and channel ID `UCYdYDV5pqAkL2-ttgQwMLBQ`.
+
+The workflow is a read-only identity check: it does not upload, publish, or change channel settings. The repository code accepts the token either from this Actions secret or from the local token file. Treat this token like a password and rotate/re-authorize it if exposed.
+
 ## Upload safety
 - Publishing is disabled by default.
 - Uploads require explicit human approval.
