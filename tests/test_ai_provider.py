@@ -202,3 +202,35 @@ def test_retries_alternate_model_after_primary_timeout():
     assert result.human_review_required is True
     assert provider.last_model == "gemini-3.1-flash-lite"
     assert len(calls) == 2
+
+
+
+def test_accepts_fenced_json_and_enforces_human_review():
+    output = {
+        "suggested_angle": "A test angle grounded in the supplied source",
+        "concise_summary": "A sufficiently long summary based only on the synthetic excerpt.",
+        "candidate_claims": [],
+        "missing_information": [],
+        "human_review_required": False,
+    }
+
+    def handler(request):
+        return httpx.Response(
+            200,
+            json={
+                "candidates": [{
+                    "content": {
+                        "parts": [{"text": "Here is the JSON:\\n```json\\n" + json.dumps(output) + "\\n```"}]
+                    }
+                }]
+            },
+            request=request,
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = GeminiFreeProvider(api_key="test-key", client=client)
+            return await provider.assist_research(make_request())
+
+    result = asyncio.run(run())
+    assert result.human_review_required is True
