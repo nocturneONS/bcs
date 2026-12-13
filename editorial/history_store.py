@@ -27,7 +27,7 @@ def _dsn() -> str:
 async def _get_pool() -> asyncpg.Pool:
     global _pool
     if _pool is None:
-        _pool = await asyncpg.create_pool(_dsn(), min_size=1, max_size=5, command_timeout=15)
+        _pool = await asyncpg.create_pool(_dsn(), min_size=1, max_size=5, timeout=60, command_timeout=60)
     return _pool
 
 
