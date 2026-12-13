@@ -1,4 +1,5 @@
 import json
+import mimetypes
 import subprocess
 from pathlib import Path
 from typing import Any, Literal
@@ -73,6 +74,7 @@ def upload_youtube_short(
         from platforms.youtube.oauth import build_youtube_data_service
         youtube_service = build_youtube_data_service(credentials)
 
+    mime_type = mimetypes.guess_type(str(video_path))[0] or "video/mp4"
     request = youtube_service.videos().insert(
         part="snippet,status",
         body={
@@ -89,7 +91,7 @@ def upload_youtube_short(
         },
         media_body=MediaFileUpload(
             str(video_path),
-            mimetype="video/*",
+            mimetype=mime_type,
             chunksize=8 * 1024 * 1024,
             resumable=True,
         ),
