@@ -14,6 +14,7 @@ from editorial.drafting import build_editorial_draft
 from editorial.models import EditorialDraftRequest
 from editorial.workflow import EditorialWorkflowRequest, prepare_editorial_workflow
 from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi.responses import HTMLResponse
 
 from editorial.history_api import EditorialDecisionRequest, EditorialShortlistIngestRequest
 from editorial.history_store import (
@@ -26,6 +27,7 @@ from editorial.history_store import (
 )
 
 from app.settings import settings
+from app.editorial_dashboard import EDITORIAL_DASHBOARD_HTML
 from archive_connector.client import load_sync_manifest
 
 
@@ -39,6 +41,12 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title=settings.app_name, version="0.5.0", lifespan=lifespan)
+
+
+@app.get("/admin/editorial", response_class=HTMLResponse, include_in_schema=False)
+async def editorial_dashboard() -> HTMLResponse:
+    """Serve the same-origin, token-authenticated editorial review UI."""
+    return HTMLResponse(EDITORIAL_DASHBOARD_HTML)
 
 
 @app.get("/health")
