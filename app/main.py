@@ -14,12 +14,12 @@ from editorial.workflow import EditorialWorkflowRequest, prepare_editorial_workf
 from fastapi import FastAPI, Header, HTTPException, Query
 
 from editorial.history_api import EditorialDecisionRequest, EditorialShortlistIngestRequest
-from editorial.history_store import list_decisions, list_topics, record_decision, upsert_shortlist
+from editorial.history_store import (\n    list_decisions,\n    list_topic_history,\n    list_topics,\n    record_decision,\n    upsert_shortlist,\n)
 
 from app.settings import settings
 from archive_connector.client import load_sync_manifest
 
-app = FastAPI(title=settings.app_name, version="0.4.0")
+app = FastAPI(title=settings.app_name, version="0.5.0")
 
 
 @app.get("/health")
@@ -257,3 +257,18 @@ async def get_editorial_topic_decisions(
     except (asyncpg.PostgresError, OSError) as exc:
         raise _history_storage_unavailable(exc) from exc
     return {"decisions": decisions, "count": len(decisions)}
+
+
+
+@app.get("/api/v1/editorial/topics/history")
+async def get_editorial_topic_history(
+    authorization: str | None = Header(default=None),
+    limit: int = Query(default=10000, ge=1, le=20000),
+) -> dict[str, object]:
+    """Return previously selected/published topics for duplicate avoidance."""
+    _require_editorial_admin(authorization)
+    try:
+        history = await list_topic_history(limit=limit)
+    except (asyncpg.PostgresError, OSError) as exc:
+        raise _history_storage_unavailable(exc) from exc
+    return {"history": history, "count": len(history)}
