@@ -26,9 +26,11 @@ from editorial.history_store import (
 )
 
 from app.settings import settings
+from archive_connector.client import load_sync_manifest
+
 
 logger = logging.getLogger(__name__)
-from archive_connector.client import load_sync_manifest
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
