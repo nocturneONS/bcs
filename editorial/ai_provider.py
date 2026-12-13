@@ -219,8 +219,32 @@ class GeminiFreeProvider:
                 normalized_text = normalized_text[json_start : json_end + 1]
 
         try:
-            result = ResearchAssistResult.model_validate_json(normalized_text)
-        except (ValidationError, ValueError) as exc:
+            decoded = json.loads(normalized_text)
+            if not isinstance(decoded, dict):
+                raise ValueError("top-level JSON value must be an object")
+
+            # Gemini occasionally emits null or a scalar for optional list
+            # fields. Normalize only these presentation-level variations;
+            # malformed claims and source references remain strict.
+            for field_name in ("candidate_claims", "missing_information"):
+                value = decoded.get(field_name)
+                if value is None:
+                    decoded[field_name] = []
+                elif isinstance(value, str):
+                    decoded[field_name] = [value]
+
+            claims = decoded.get("candidate_claims", [])
+            if isinstance(claims, list):
+                for claim in claims:
+                    if isinstance(claim, dict):
+                        questions = claim.get("verification_questions")
+                        if questions is None:
+                            claim["verification_questions"] = []
+                        elif isinstance(questions, str):
+                            claim["verification_questions"] = [questions]
+
+            result = ResearchAssistResult.model_validate(decoded)
+        except (ValidationError, ValueError, TypeError) as exc:
             if isinstance(exc, ValidationError):
                 problems = [
                     f"{'.'.join(str(part) for part in item['loc']) or '<root>'}: {item['type']}"
