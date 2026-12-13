@@ -21,6 +21,7 @@ from editorial.ai_provider import (
 )
 from editorial.news_discovery import discover_official_tennis_news
 from editorial.news_research import fetch_official_article_excerpt
+from editorial.topic_triage import rank_and_deduplicate, score_research_item
 
 
 async def build_research_report(max_leads: int) -> dict[str, object]:
@@ -94,10 +95,38 @@ async def build_research_report(max_leads: int) -> dict[str, object]:
             if index < min(len(leads), max_leads) - 1:
                 await asyncio.sleep(0.5)
 
+    ranked_topics = rank_and_deduplicate(items)
+    triage_by_id = {
+        str((topic.get("lead") or {}).get("id")): topic["triage"]
+        for topic in ranked_topics
+    }
+    for item in items:
+        lead_id = str((item.get("lead") or {}).get("id"))
+        item["triage"] = triage_by_id.get(lead_id) or score_research_item(item)
+
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "workflow": "official_news_discovery_to_gemini_research",
+        "workflow": "official_news_discovery_to_gemini_research_and_triage",
         "items": items,
+        "ranked_topics": ranked_topics,
+        "triage_summary": {
+            "discovered_items": len(items),
+            "unique_story_clusters": len(ranked_topics),
+            "duplicate_items_grouped": len(items) - len(ranked_topics),
+            "high_priority": sum(topic["triage"]["priority"] == "high" for topic in ranked_topics),
+            "medium_priority": sum(topic["triage"]["priority"] == "medium" for topic in ranked_topics),
+            "low_priority": sum(topic["triage"]["priority"] == "low" for topic in ranked_topics),
+            "top_topics": [
+                {
+                    "title": (topic.get("lead") or {}).get("title"),
+                    "publisher": (topic.get("lead") or {}).get("publisher"),
+                    "score": topic["triage"]["score"],
+                    "priority": topic["triage"]["priority"],
+                    "duplicate_count": topic["duplicate_count"],
+                }
+                for topic in ranked_topics[:5]
+            ],
+        },
         "publishing_enabled": settings.publishing_enabled,
         "human_review_required": True,
         "claims_are_verified_facts": False,
