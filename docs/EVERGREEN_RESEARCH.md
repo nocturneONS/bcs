@@ -16,7 +16,7 @@ Each source is isolated: a timeout, malformed feed or HTTP error at one publishe
 
 ## What the pipeline does
 
-1. Reads article leads from the six approved publisher sources.
+1. Reads article leads from the five approved publisher sources.
 2. Keeps a short article excerpt and source URL for internal research context.
 3. Sends each usable excerpt to the configured Gemini model.
 4. Produces a research summary, candidate claims and missing-information questions.
