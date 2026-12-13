@@ -28,23 +28,32 @@ def parse_cutoff(value: str) -> datetime:
     return cutoff
 
 
-def is_before_cutoff(upload: YouTubeUpload, cutoff: datetime) -> bool:
-    if not upload.published_at:
-        return False
+def parse_published_at(value: str | None, cutoff: datetime) -> datetime | None:
+    if not value:
+        return None
     try:
-        published_at = datetime.fromisoformat(upload.published_at.replace("Z", "+00:00"))
+        published_at = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
-        return False
+        return None
     if published_at.tzinfo is None:
         published_at = published_at.replace(tzinfo=cutoff.tzinfo)
-    return published_at < cutoff
+    return published_at
+
+
+def is_before_cutoff(upload: YouTubeUpload, cutoff: datetime) -> bool:
+    published_at = parse_published_at(upload.published_at, cutoff)
+    return published_at is not None and published_at < cutoff
+
+
+def is_archivable(upload: YouTubeUpload, cutoff: datetime) -> bool:
+    return is_before_cutoff(upload, cutoff) and upload.privacy_status in {"public", "unlisted"}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Inventory SprayLore uploads and optionally make approved legacy uploads private."
     )
-    parser.add_argument("--apply", action="store_true", help="Apply private visibility to eligible non-private uploads.")
+    parser.add_argument("--apply", action="store_true", help="Apply private visibility to eligible legacy uploads.")
     parser.add_argument(
         "--confirm-channel-handle",
         default="",
@@ -75,14 +84,27 @@ def main() -> None:
     youtube = build_youtube_data_service()
     audit = list_channel_uploads(youtube)
     eligible = [upload for upload in audit.uploads if is_before_cutoff(upload, args.published_before)]
-    candidates = [upload for upload in eligible if upload.privacy_status != "private"]
+    candidates = [upload for upload in eligible if upload.privacy_status in {"public", "unlisted"}]
     missing_date_count = sum(not upload.published_at for upload in audit.uploads)
+    invalid_date_count = sum(
+        bool(upload.published_at)
+        and parse_published_at(upload.published_at, args.published_before) is None
+        for upload in audit.uploads
+    )
     report = audit.to_dict()
     report["archival_cutoff"] = args.published_before.isoformat()
     report["eligible_upload_count"] = len(eligible)
     report["eligible_non_private_count"] = len(candidates)
     report["skipped_missing_published_at_count"] = missing_date_count
-    report["skipped_after_cutoff_count"] = len(audit.uploads) - len(eligible) - missing_date_count
+    report["skipped_invalid_published_at_count"] = invalid_date_count
+    report["skipped_after_cutoff_count"] = (
+        len(audit.uploads) - len(eligible) - missing_date_count - invalid_date_count
+    )
+    report["skipped_unknown_privacy_count"] = sum(
+        is_before_cutoff(upload, args.published_before)
+        and upload.privacy_status not in {"public", "unlisted", "private"}
+        for upload in audit.uploads
+    )
 
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -96,7 +118,9 @@ def main() -> None:
         "eligible_upload_count": report["eligible_upload_count"],
         "eligible_non_private_count": report["eligible_non_private_count"],
         "skipped_missing_published_at_count": report["skipped_missing_published_at_count"],
+        "skipped_invalid_published_at_count": report["skipped_invalid_published_at_count"],
         "skipped_after_cutoff_count": report["skipped_after_cutoff_count"],
+        "skipped_unknown_privacy_count": report["skipped_unknown_privacy_count"],
         "unavailable_video_count": len(report["unavailable_video_ids"]),
         "report_path": str(output_path),
     }, indent=2, ensure_ascii=False))
@@ -113,17 +137,26 @@ def main() -> None:
         is_before_cutoff(upload, args.published_before) for upload in final_audit.uploads
     )
     final_report["eligible_non_private_count"] = sum(
-        is_before_cutoff(upload, args.published_before)
-        and upload.privacy_status != "private"
-        for upload in final_audit.uploads
+        is_archivable(upload, args.published_before) for upload in final_audit.uploads
     )
     final_report["skipped_missing_published_at_count"] = sum(
         not upload.published_at for upload in final_audit.uploads
+    )
+    final_report["skipped_invalid_published_at_count"] = sum(
+        bool(upload.published_at)
+        and parse_published_at(upload.published_at, args.published_before) is None
+        for upload in final_audit.uploads
     )
     final_report["skipped_after_cutoff_count"] = (
         len(final_audit.uploads)
         - final_report["eligible_upload_count"]
         - final_report["skipped_missing_published_at_count"]
+        - final_report["skipped_invalid_published_at_count"]
+    )
+    final_report["skipped_unknown_privacy_count"] = sum(
+        is_before_cutoff(upload, args.published_before)
+        and upload.privacy_status not in {"public", "unlisted", "private"}
+        for upload in final_audit.uploads
     )
     output_path.write_text(
         json.dumps(final_report, indent=2, ensure_ascii=False) + "\n",
@@ -132,6 +165,7 @@ def main() -> None:
     print(json.dumps({
         "updated_count": len(changed),
         "remaining_eligible_non_private_count": final_report["eligible_non_private_count"],
+        "skipped_unknown_privacy_count": final_report["skipped_unknown_privacy_count"],
         "updated_videos": changed,
         "message": "Final inventory refreshed after API-confirmed updates.",
     }, indent=2, ensure_ascii=False))
