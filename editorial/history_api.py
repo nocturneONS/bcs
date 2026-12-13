@@ -1,9 +1,17 @@
 """Authenticated API contracts for editorial history and review decisions."""
+from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AnyHttpUrl, BaseModel, Field, model_validator
 
 
+ContentPillar = Literal[
+    "the_numbers",
+    "the_stories",
+    "the_rivalries",
+    "the_court",
+    "the_inside_game",
+]
 EditorialDecision = Literal[
     "select",
     "reject",
@@ -15,17 +23,30 @@ EditorialDecision = Literal[
 ]
 
 
-class EditorialShortlistIngestRequest(BaseModel):
-    selected_topics: list[dict] = Field(min_length=1, max_length=20)
+class EditorialShortlistTopic(BaseModel):
+    topic_id: str | None = None
+    title: str = Field(min_length=8, max_length=240)
+    publisher: str | None = Field(default=None, max_length=120)
+    source_url: AnyHttpUrl
+    published_at: datetime | None = None
+    triage_score: int = Field(default=0, ge=0, le=100)
+    priority: Literal["low", "medium", "high"] = "low"
+    duplicate_group: str | None = None
+    duplicate_count: int = Field(default=1, ge=1)
+    suggested_pillar: ContentPillar | None = None
+    suggested_angle: str | None = Field(default=None, max_length=300)
+    suggested_hook_prompt: str | None = Field(default=None, max_length=300)
+    story_direction: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
-    def validate_topics(self) -> "EditorialShortlistIngestRequest":
-        for topic in self.selected_topics:
-            if not isinstance(topic.get("title"), str) or len(topic["title"].strip()) < 8:
-                raise ValueError("Each topic requires a title of at least 8 characters.")
-            if not isinstance(topic.get("source_url"), str) or not topic["source_url"].startswith("https://"):
-                raise ValueError("Each topic requires an HTTPS source_url.")
+    def require_https(self) -> "EditorialShortlistTopic":
+        if self.source_url.scheme != "https":
+            raise ValueError("Editorial source_url must use HTTPS.")
         return self
+
+
+class EditorialShortlistIngestRequest(BaseModel):
+    selected_topics: list[EditorialShortlistTopic] = Field(min_length=1, max_length=20)
 
 
 class EditorialDecisionRequest(BaseModel):
