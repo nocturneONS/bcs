@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_name: str = "BetterCourtSide"
     database_url: str = "postgresql+asyncpg://user:password@localhost:5432/bettercourtside"
+    editorial_api_base_url: str = "http://127.0.0.1:8000"
     publishing_enabled: bool = False
     instagram_publishing_enabled: bool = False
     youtube_publishing_enabled: bool = False
