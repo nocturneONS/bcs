@@ -211,7 +211,9 @@ async def ingest_editorial_shortlist(
     """Persist shortlist proposals while preserving existing editorial decisions."""
     _require_editorial_admin(authorization)
     try:
-        topics = await upsert_shortlist(request.selected_topics)
+        topics = await upsert_shortlist(
+            [topic.model_dump(mode="json") for topic in request.selected_topics]
+        )
     except (asyncpg.PostgresError, OSError) as exc:
         raise _history_storage_unavailable(exc) from exc
     return {
