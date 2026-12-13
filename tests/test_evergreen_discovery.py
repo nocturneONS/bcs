@@ -6,12 +6,11 @@ from editorial.evergreen_discovery import (
 )
 
 
-def test_configured_publishers_are_the_six_requested_sources():
+def test_configured_publishers_are_the_five_requested_sources():
     assert [source.name for source in PUBLISHER_SOURCES] == [
         "BBC Sport",
         "ESPN Tennis",
         "The Guardian",
-        "US Open",
         "Wimbledon",
         "Roland-Garros",
     ]
