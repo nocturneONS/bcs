@@ -1,7 +1,17 @@
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 from platforms.youtube.oauth import verify_expected_upload_channel
+
+# Updating the status part resets some omitted properties to API defaults. Preserve these
+# writable fields from the API response while changing only privacyStatus.
+PRESERVED_STATUS_FIELDS = (
+    "embeddable",
+    "license",
+    "publicStatsViewable",
+    "selfDeclaredMadeForKids",
+    "containsSyntheticMedia",
+)
 
 
 @dataclass(frozen=True)
@@ -11,6 +21,7 @@ class YouTubeUpload:
     privacy_status: str
     published_at: str | None = None
     description: str = ""
+    status_fields: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -76,6 +87,11 @@ def list_channel_uploads(youtube_service: Any) -> YouTubeUploadAudit:
             found_ids.add(video_id)
             snippet = item.get("snippet", {})
             status = item.get("status", {})
+            preserved_status_fields = {
+                name: status[name]
+                for name in PRESERVED_STATUS_FIELDS
+                if name in status
+            }
             uploads.append(
                 YouTubeUpload(
                     video_id=video_id,
@@ -83,6 +99,7 @@ def list_channel_uploads(youtube_service: Any) -> YouTubeUploadAudit:
                     privacy_status=status.get("privacyStatus", "unknown"),
                     published_at=snippet.get("publishedAt"),
                     description=snippet.get("description", ""),
+                    status_fields=preserved_status_fields,
                 )
             )
         unavailable_ids.extend(video_id for video_id in chunk if video_id not in found_ids)
@@ -102,16 +119,20 @@ def make_uploads_private(
     youtube_service: Any,
     uploads: list[YouTubeUpload],
 ) -> list[dict[str, str]]:
-    """Set only non-private uploads to private; preserve every other video field."""
+    """Set only non-private uploads to private and preserve other writable status fields."""
     changed: list[dict[str, str]] = []
     for upload in uploads:
         if upload.privacy_status == "private":
             continue
+        status_body = {
+            "privacyStatus": "private",
+            **upload.status_fields,
+        }
         response = youtube_service.videos().update(
             part="status",
             body={
                 "id": upload.video_id,
-                "status": {"privacyStatus": "private"},
+                "status": status_body,
             },
         ).execute()
         resulting_status = response.get("status", {}).get("privacyStatus")
