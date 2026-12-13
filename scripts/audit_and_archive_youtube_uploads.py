@@ -54,10 +54,20 @@ def main() -> None:
 
     candidates = [upload for upload in audit.uploads if upload.privacy_status != "private"]
     changed = make_uploads_private(youtube, candidates)
+    final_audit = list_channel_uploads(youtube)
+    final_report = final_audit.to_dict()
+    output_path.write_text(
+        json.dumps(final_report, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
     print(json.dumps({
         "updated_count": len(changed),
+        "remaining_non_private_count": (
+            final_report["privacy_counts"]["public"] + final_report["privacy_counts"]["unlisted"]
+            + final_report["privacy_counts"]["unknown"]
+        ),
         "updated_videos": changed,
-        "message": "All updates were confirmed by the YouTube API as private.",
+        "message": "Final inventory refreshed after API-confirmed updates.",
     }, indent=2, ensure_ascii=False))
 
 
