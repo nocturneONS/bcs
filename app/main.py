@@ -14,7 +14,13 @@ from editorial.workflow import EditorialWorkflowRequest, prepare_editorial_workf
 from fastapi import FastAPI, Header, HTTPException, Query
 
 from editorial.history_api import EditorialDecisionRequest, EditorialShortlistIngestRequest
-from editorial.history_store import (\n    list_decisions,\n    list_topic_history,\n    list_topics,\n    record_decision,\n    upsert_shortlist,\n)
+from editorial.history_store import (
+    list_decisions,
+    list_topic_history,
+    list_topics,
+    record_decision,
+    upsert_shortlist,
+)
 
 from app.settings import settings
 from archive_connector.client import load_sync_manifest
