@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Any
 
@@ -11,17 +12,29 @@ YOUTUBE_SCOPES = [
 
 
 def load_youtube_credentials(token_path: str | Path | None = None) -> Any:
-    """Load and refresh user OAuth credentials; service accounts are not supported here."""
+    """Load and refresh user OAuth credentials from a secret or local token file."""
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
 
     path = Path(token_path or settings.youtube_token_path)
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"YouTube OAuth token not found at {path}. Run scripts/authorize_youtube.py first."
-        )
+    token_json = settings.youtube_token_json.strip()
 
-    credentials = Credentials.from_authorized_user_file(str(path), YOUTUBE_SCOPES)
+    if token_json:
+        try:
+            token_info = json.loads(token_json)
+            credentials = Credentials.from_authorized_user_info(token_info, YOUTUBE_SCOPES)
+        except (json.JSONDecodeError, TypeError, ValueError) as exc:
+            raise RuntimeError(
+                "YOUTUBE_TOKEN_JSON must contain a valid Google OAuth authorized-user JSON object."
+            ) from exc
+    else:
+        if not path.is_file():
+            raise FileNotFoundError(
+                f"YouTube OAuth token not found at {path}. Run scripts/authorize_youtube.py first "
+                "or configure YOUTUBE_TOKEN_JSON."
+            )
+        credentials = Credentials.from_authorized_user_file(str(path), YOUTUBE_SCOPES)
+
     if credentials.expired and credentials.refresh_token:
         credentials.refresh(Request())
         path.parent.mkdir(parents=True, exist_ok=True)
