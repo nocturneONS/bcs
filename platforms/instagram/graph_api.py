@@ -100,22 +100,18 @@ class InstagramGraphClient:
 
     def verify_account(self) -> dict[str, str]:
         """Verify the token resolves to the configured professional Instagram account."""
-        result = self._request("GET", "me", params={"fields": "user_id,username,account_type"})
+        # Instagram Login's stable profile fields are user_id and username. The Login flow
+        # itself is for professional accounts; avoid requesting optional account_type fields.
+        result = self._request("GET", "me", params={"fields": "user_id,username"})
         returned_id = str(result.get("user_id") or result.get("id") or "")
         if returned_id != self.instagram_user_id:
             raise RuntimeError(
                 "Instagram token resolves to a different account than INSTAGRAM_USER_ID. "
                 "Refusing to continue."
             )
-        account_type = str(result.get("account_type") or "").upper()
-        if account_type and account_type not in {"BUSINESS", "MEDIA_CREATOR", "CREATOR"}:
-            raise RuntimeError(
-                f"Instagram account type {account_type!r} is not a supported professional account."
-            )
         return {
             "user_id": returned_id,
             "username": str(result.get("username", "")),
-            "account_type": account_type,
         }
 
     def create_reel_container(
