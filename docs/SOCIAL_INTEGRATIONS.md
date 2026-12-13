@@ -56,7 +56,7 @@ The Graph API version defaults to v27.0 and can be overridden with INSTAGRAM_GRA
 
     python scripts/verify_instagram_auth.py
 
-This read-only check prints the Instagram username, account type and user ID. It does not create a media container or publish anything.
+This read-only check prints the Instagram username and user ID after confirming the ID matches INSTAGRAM_USER_ID. Instagram Login supports professional accounts (Business and Creator), so the connection flow is configured for those account types.
 
 Instagram's publishing sequence creates a Reel container, polls until processing finishes, and then calls media_publish. The client checks that the token resolves to the configured user ID and rejects an unexpected account.
 
