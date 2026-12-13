@@ -202,3 +202,34 @@ def test_normalized_stats_map_advanced_serve_and_return_metrics() -> None:
     assert stats["return_games_won_pct"] == 36.36
     assert stats["winners"] == 22
     assert stats["unforced_errors"] == 14
+
+
+def test_normalized_wta_advanced_stats_are_preserved_for_profiles() -> None:
+    from archive_connector.reader import _normalized_stats
+
+    stats = _normalized_stats(
+        {
+            "stat_breakptsconv_a": "4",
+            "stat_advanced_return_stats_return_winners_a": "6",
+            "stat_advanced_rally_stats_average_rally_length_a": "5.1",
+            "stat_advanced_rally_stats_longest_rally_a": "29",
+            "stat_advanced_net_play_stats_net_approaches_a": "18",
+            "stat_advanced_net_play_stats_net_approaches_successful_a": "12",
+            "stat_advanced_net_play_stats_net_success_rate_a": "66.7",
+            "stat_advanced_rally_stats_points_won0_to4_shots_win_percentage_a": "58",
+            "stat_advanced_shot_stats_winners_backhand_a": "3",
+            "stat_advanced_shot_stats_unforced_errors_forehand_a": "7",
+        },
+        "a",
+    )
+
+    assert stats["break_points_won"] == 4
+    assert stats["return_winners"] == 6
+    assert stats["average_rally_length"] == 5.1
+    assert stats["longest_rally"] == 29
+    assert stats["net_approaches"] == 18
+    assert stats["successful_net_approaches"] == 12
+    assert stats["net_success_rate_pct"] == 66.7
+    assert stats["rally_0_4_shots_win_pct"] == 58
+    assert stats["winners_backhand"] == 3
+    assert stats["unforced_errors_forehand"] == 7

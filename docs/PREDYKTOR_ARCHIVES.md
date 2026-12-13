@@ -26,7 +26,7 @@ Only the exact approved archive folders and annual filename patterns are synchro
     python scripts/audit_predyktor_archives.py
     python scripts/build_player_archive_profiles.py
 
-The third command builds one multi-season profile per player using archive IDs when available. It outputs W/L record, last-10 form, surface splits, season records, latest ranking snapshot, age, handedness, height, country, tournament participation, average match duration, aces, double faults and weighted serve/break-point percentages.
+The third command builds one multi-season profile per player using archive IDs when available. It outputs W/L record, last-10 form, surface and season records, plus separate surface_metrics and season_metrics. Available indicators include first/second serve percentages, service points won, service/return games won, break-point saving, aces, double faults, winners, unforced errors and average match duration. Richer WTA exports may also supply rally length, net-play, shot-type and return-winner metrics. Missing metrics remain absent rather than being imputed.
 
 ## GitHub Actions
 
@@ -34,7 +34,7 @@ Open Actions → PREDYKTOR archive sync and rights audit → Run workflow. Suppl
 
 ## Reader contract
 
-Both old winner/loser CSVs and newer participant A/B exports are normalized into a common match model. Each participant carries archive ID (when available), country code, handedness, height, age, ranking, ranking points, seed, entry and their own statistics. Match metadata includes tournament ID, match number, draw size, tournament level, indoor flag, best-of and round. Old winner/loser columns are mapped to per-player metrics; calculated indicators include first-serve-in %, first-serve-points-won %, second-serve-points-won %, total service-points-won % and break-points-saved %.
+Both old winner/loser CSVs and newer participant A/B exports are normalized into a common match model. Each participant carries archive ID (when available), country code, handedness, height, age, ranking, ranking points, seed, entry and their own statistics. Match metadata includes tournament ID, match number, draw size, tournament level, indoor flag, best-of and round. Old winner/loser columns are mapped to per-player metrics; calculated indicators include first-serve-in %, first-serve-points-won %, second-serve-points-won %, total service-points-won %, break-points-saved %, service-games-won % and return-games-won %. The richer WTA export also preserves available point-pattern, rally, net-play, shot-type and return-winner statistics.
 
 The reader excludes betting odds and MTO columns. Exact archive file, row number, source commit and source-provider status are retained for auditability.
 

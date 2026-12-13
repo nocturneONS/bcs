@@ -149,6 +149,42 @@ def _profile_metrics(aggregate: dict) -> dict[str, float]:
         if count:
             metrics[label] = round(totals[stat] / count, 2)
 
+    # These are available only in the richer match-stat exports (mostly WTA
+    # advanced charting). Values are averaged over matches that contain them.
+    for stat, label in (
+        ("average_rally_length", "average_rally_length"),
+        ("longest_rally", "average_longest_rally"),
+        ("net_approaches", "net_approaches_per_match"),
+        ("successful_net_approaches", "successful_net_approaches_per_match"),
+        ("return_winners", "return_winners_per_match"),
+        ("winners_backhand", "winners_backhand_per_match"),
+        ("winners_forehand", "winners_forehand_per_match"),
+        ("winners_volley", "winners_volley_per_match"),
+        ("unforced_errors_backhand", "unforced_errors_backhand_per_match"),
+        ("unforced_errors_forehand", "unforced_errors_forehand_per_match"),
+        ("smashes", "smashes_per_match"),
+        ("drop_shots", "drop_shots_per_match"),
+        ("service_winners", "service_winners_per_match"),
+    ):
+        count = counts.get(stat, 0)
+        if count:
+            metrics[label] = round(totals[stat] / count, 2)
+
+    for stat, label in (
+        ("net_success_rate_pct", "average_net_success_rate_pct"),
+        ("rally_0_4_shots_win_pct", "average_rally_0_4_shots_win_pct"),
+        ("rally_5_8_shots_win_pct", "average_rally_5_8_shots_win_pct"),
+        ("rally_9_plus_shots_win_pct", "average_rally_9_plus_shots_win_pct"),
+        ("rallies_20_plus_win_pct", "average_rallies_20_plus_win_pct"),
+    ):
+        count = counts.get(stat, 0)
+        if count:
+            metrics[label] = round(totals[stat] / count, 2)
+
+        count = counts.get(stat, 0)
+        if count:
+            metrics[label] = round(totals[stat] / count, 2)
+
     def ratio(label: str, numerator: str, denominator: str) -> None:
         top, bottom = totals.get(numerator, 0.0), totals.get(denominator, 0.0)
         if bottom > 0:

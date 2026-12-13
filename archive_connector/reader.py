@@ -58,7 +58,36 @@ NORMALIZED_STAT_ALIASES = {
     "winners": ("total_winners", "advanced_shot_stats_winners_total"),
     "unforced_errors": ("total_unforced_errors", "advanced_shot_stats_unforced_errors_total"),
     "total_points_won": ("total_points_won", "totptswon"),
-    "return_points_won": ("total_return_points_won",),
+    "return_points_won": ("total_return_points_won",),,
+    "break_points_won": (
+        "break_points_won",
+        "breakptsconv",
+        "advanced_break_point_stats_break_points_converted",
+    ),
+    "return_winners": ("advanced_return_stats_return_winners",),
+    "average_rally_length": ("advanced_rally_stats_average_rally_length",),
+    "longest_rally": ("advanced_rally_stats_longest_rally",),
+    "net_approaches": ("advanced_net_play_stats_net_approaches",),
+    "successful_net_approaches": ("advanced_net_play_stats_net_approaches_successful",),
+    "net_success_rate_pct": ("advanced_net_play_stats_net_success_rate",),
+    "rally_0_4_shots_win_pct": (
+        "advanced_rally_stats_points_won0_to4_shots_win_percentage",
+    ),
+    "rally_5_8_shots_win_pct": (
+        "advanced_rally_stats_points_won5_to8_shots_win_percentage",
+    ),
+    "rally_9_plus_shots_win_pct": (
+        "advanced_rally_stats_points_won9_plus_shots_win_percentage",
+    ),
+    "rallies_20_plus_win_pct": ("advanced_rally_stats_rallies20_plus_win_percentage",),
+    "winners_backhand": ("advanced_shot_stats_winners_backhand",),
+    "winners_forehand": ("advanced_shot_stats_winners_forehand",),
+    "winners_volley": ("advanced_shot_stats_winners_volley",),
+    "unforced_errors_backhand": ("advanced_shot_stats_unforced_errors_backhand",),
+    "unforced_errors_forehand": ("advanced_shot_stats_unforced_errors_forehand",),
+    "smashes": ("advanced_shot_stats_smashes",),
+    "drop_shots": ("advanced_shot_stats_drop_shots",),
+    "service_winners": ("advanced_serve_stats_service_winners",),
 }
 
 
