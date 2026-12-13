@@ -56,3 +56,12 @@ The first AI provider is Google Gemini, behind a small provider adapter:
 The internal endpoint 'POST /api/v1/editorial/research-assist' requires an administrator Bearer token and accepts a topic and up to eight editor-supplied source excerpts. It asks the model for a possible angle, a short synthesis, candidate claims linked to supplied source IDs, and missing information. It does not browse the web, retrieve article bodies, or treat a claim as verified. Unknown source IDs are rejected in code. All results remain 'needs_human_review' and 'pending_human_fact_check'; the endpoint cannot publish or queue content.
 
 Check non-secret configuration with 'GET /api/v1/editorial/ai/status'. The AI feature is separate from the deterministic draft endpoint. Keep the provider key in the deployment secret store, never in Git or a chat message.
+
+
+## Local Gemini smoke test
+
+After setting `AI_ENABLED=true`, `GEMINI_API_KEY`, `AI_RESEARCH_ADMIN_TOKEN`, and a free-tier model in the local, git-ignored `.env`, run:
+
+    python scripts/test_gemini_connection.py
+
+The script sends one synthetic excerpt (no real tennis facts or private data), validates the provider response against the editorial schema, and prints only the model name and pass/fail summary. It never prints credentials. It does not publish, queue, or persist anything. A successful test confirms that this local environment can reach the configured Gemini model; it does not verify the account's future quota or guarantee availability beyond Google's current Free tier limits.
