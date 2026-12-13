@@ -1,0 +1,75 @@
+# Direct social platform integrations
+
+BetterCourtSide uses the first-party platform APIs directly. No third-party publishing broker is required.
+
+## Safety defaults
+
+- PUBLISHING_ENABLED is false by default.
+- INSTAGRAM_PUBLISHING_ENABLED and YOUTUBE_PUBLISHING_ENABLED are false by default.
+- Every publish call requires explicit human approval.
+- The rights gate must approve every asset for the destination platform.
+- Tokens belong in local secret files or repository/deployment secret storage. Never commit or paste them into issues, logs or chat.
+- The YouTube archival command is a separate, deliberate operation. It changes only approved legacy uploads to private; it never deletes videos or playlists.
+
+## YouTube
+
+The YouTube Data API adapter supports channel identity verification, uploads-playlist inventory, privacy audit and changing non-private uploads to private. Shorts are part of the uploads playlist, so they are included in the same inventory.
+
+The video update changes status.privacyStatus to private while explicitly preserving the other writable status fields returned by YouTube (where available). It does not update titles, descriptions, tags, playlists or channel settings. Records with an unknown privacy state are skipped rather than changed.
+
+OAuth scopes:
+- youtube.upload for the existing Shorts uploader.
+- youtube.readonly for channel and upload inventory.
+- yt-analytics.readonly for analytics.
+- youtube.force-ssl for updating existing video privacy.
+
+The new scope must be granted by running the local OAuth authorization script again. Existing tokens do not gain additional permissions automatically.
+
+Run an audit first:
+
+    python scripts/audit_and_archive_youtube_uploads.py
+
+The dry run writes .cache/youtube-upload-audit.json with titles, IDs, published dates, visibility states and a count of the eligible legacy uploads. By default, eligibility is limited to videos published before 2026-12-14 00:00 Europe/Rome — the approval-time boundary for the existing SprayLore catalogue. Future BetterCourtSide posts are excluded. Entries without a valid publication date are not changed.
+
+After reviewing it, apply the approved SprayLore archival action with:
+
+    python scripts/audit_and_archive_youtube_uploads.py --apply --confirm-channel-handle @SprayLore
+
+The command checks both the exact configured channel handle and channel ID. It changes only public/unlisted uploads published before the cutoff, confirmed by the explicit apply flag and exact channel-handle confirmation. It never deletes videos or playlists and skips private or unknown-status uploads. Missing/deleted video IDs are reported but not changed. After an apply, the report is refreshed to show final visibility.
+
+A manual GitHub Actions workflow is also available: YouTube legacy upload privacy archive. Its default run is dry-run only and uploads the audit JSON as an artifact. To apply the already-approved archival action, choose Apply and type @SprayLore exactly. The workflow never enables publishing flags. The repository secret named YOUTUBE_TOKEN_JSON must contain a newly authorized token with youtube.force-ssl.
+
+## Instagram Reels
+
+The adapter uses Instagram Login (Instagram-only API) and graph.instagram.com. A Facebook Page is not required for this login model, but the Instagram account must be a professional Business or Creator account.
+
+Create a Meta developer app and add the Instagram product/login configuration for Instagram Login. Request:
+- instagram_business_basic
+- instagram_business_content_publish
+
+Generate an access token for the Instagram professional account and obtain its Instagram user ID using the same token. Configure these values as secrets:
+
+    INSTAGRAM_ACCESS_TOKEN=...
+    INSTAGRAM_USER_ID=...
+
+The Graph API version defaults to v27.0 and can be overridden with INSTAGRAM_GRAPH_API_VERSION. Keep it aligned with the version enabled for the Meta app. The account connection can be checked without posting:
+
+    python scripts/verify_instagram_auth.py
+
+This read-only check prints the Instagram username and user ID after confirming the ID matches INSTAGRAM_USER_ID. Instagram Login supports professional accounts (Business and Creator), so the connection flow is configured for those account types.
+
+Instagram's publishing sequence creates a Reel container, polls until processing finishes, and then calls media_publish. The client checks that the token resolves to the configured user ID and rejects an unexpected account.
+
+Instagram requires a publicly reachable HTTPS video URL that Meta can fetch. Localhost, private-network IPs, local file paths and credential-bearing URLs are rejected. Configure durable, public media hosting before attempting a production Reel.
+
+Publishing is blocked unless both PUBLISHING_ENABLED and INSTAGRAM_PUBLISHING_ENABLED are true, human_approved=True is passed, and the media rights record permits instagram_reels. The Graph API adapter is implemented, but publishing remains disabled until the account, app permissions, token, hosting and end-to-end test are completed.
+
+## Remaining connection checklist
+
+- [ ] Create/configure the Meta app and grant Instagram Login permissions.
+- [ ] Add Instagram user ID and long-lived access token to secret storage.
+- [ ] Re-authorize YouTube with the additional youtube.force-ssl scope.
+- [ ] Run the YouTube upload inventory and review the dry-run report.
+- [ ] Run the approved private-visibility archival command.
+- [ ] Run one Instagram account verification; publish only after separate approval of an actual post.
+- [ ] Complete platform metrics ingestion and dashboard.

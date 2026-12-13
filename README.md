@@ -58,6 +58,12 @@ The profile builder creates multi-season W/L records, recent form, surface and s
 
 Local API status: GET /api/v1/archives/status. This route reads the local manifest only and does not trigger a network sync.
 
+## Direct platform integrations
+
+BetterCourtSide talks directly to the YouTube Data API and Meta's Instagram API with Instagram Login. No third-party publishing intermediary is needed. See docs/SOCIAL_INTEGRATIONS.md for OAuth permissions, channel inventory and the approved legacy-upload privacy workflow. The manual YouTube legacy archive workflow starts in dry-run mode and requires an explicit apply input.
+
+The YouTube upload inventory is read-only by default. Its optional apply mode changes only public/unlisted uploads to private; it does not delete videos or playlists. Instagram Reels publishing requires both publishing flags, human approval and cleared media rights.
+
 ## YouTube OAuth setup
 
 See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channel to be rebranded. Verify the channel printed by the OAuth script before enabling uploads.
@@ -68,8 +74,8 @@ See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channe
 - [x] PostgreSQL schema for editorial, assets, rights, platform variants and metrics
 - [x] FastAPI health and draft endpoints
 - [x] Rights gate and vertical/square Shorts format validation
-- [x] YouTube OAuth, upload and Shorts analytics adapters (publishing disabled by default)
-- [x] Instagram Reels metadata contract
+- [x] YouTube OAuth, upload, existing-upload privacy audit and Shorts analytics adapters (publishing disabled by default)
+- [x] Direct Instagram Login Graph API Reels adapter (account authorization and live test pending)
 - [x] Read-only connector for PREDYKTOR annual CSV archives
 - [x] Source provenance and commercial-rights registry (all unverified providers blocked)
 - [x] Multi-season player profile and serve-stat aggregation from legacy archives
@@ -78,6 +84,7 @@ See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channe
 - [ ] News discovery adapter (ATP/WTA metadata and links only)
 - [ ] Rights-aware video discovery
 - [ ] Deterministic 9:16 renderer
-- [ ] Verify OAuth channel identity and run a private YouTube upload test
-- [ ] Instagram Graph API publishing adapter
+- [ ] Re-authorize YouTube with video-management scope and archive legacy uploads
+- [ ] Configure Instagram Login and run a private/draft container readiness test
+- [ ] Verify first private YouTube upload
 - [ ] Metrics ingestion and dashboard

@@ -11,8 +11,9 @@ The owner reports that SprayLore has been inactive for at least 365 days. The pu
 1. Confirm the Google identity has owner or manager access to the exact @SprayLore channel.
 2. Confirm there are no active Community Guidelines strikes or unresolved copyright issues that would block the relaunch.
 3. Save a record of the current channel name, handle, description, videos and playlists.
-4. Review the old uploads. Do not delete anything immediately; decide whether unrelated uploads should remain public, become unlisted, or be archived after review.
-5. Verify the channel ID returned by the OAuth setup script matches the target channel.
+4. The owner approved setting all existing non-private uploads and Shorts to private. Do not delete videos or playlists. Run the YouTube upload inventory first, review the dry-run JSON report, and then use the explicit apply command documented in SOCIAL_INTEGRATIONS.md.
+5. Keep playlist structures intact. Review playlist visibility separately; this operation changes video privacy only.
+6. Verify the channel ID returned by the OAuth setup script matches the target channel.
 
 ## Rebrand checklist
 

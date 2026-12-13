@@ -8,6 +8,7 @@ YOUTUBE_SCOPES = [
     "https://www.googleapis.com/auth/youtube.upload",
     "https://www.googleapis.com/auth/youtube.readonly",
     "https://www.googleapis.com/auth/yt-analytics.readonly",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
 ]
 
 
@@ -69,12 +70,13 @@ def build_youtube_analytics_service(credentials: Any | None = None) -> Any:
 def verify_expected_upload_channel(youtube_service: Any) -> dict[str, str]:
     """Fail closed unless OAuth resolves to exactly the configured channel."""
     response = youtube_service.channels().list(
-        part="id,snippet",
+        part="id,snippet,contentDetails",
         mine=True,
         maxResults=50,
     ).execute()
     channels = response.get("items", [])
     expected_handle = settings.youtube_expected_channel_handle.casefold()
+    expected_channel_id = settings.youtube_expected_channel_id.strip()
 
     if len(channels) != 1:
         raise RuntimeError(
@@ -85,11 +87,25 @@ def verify_expected_upload_channel(youtube_service: Any) -> dict[str, str]:
     channel = channels[0]
     snippet = channel.get("snippet", {})
     actual_handle = snippet.get("customUrl", "").casefold()
+    channel_id = str(channel.get("id", ""))
     if not expected_handle or actual_handle != expected_handle:
         raise RuntimeError(
             "Authenticated channel does not match YOUTUBE_EXPECTED_CHANNEL_HANDLE. "
             f"Expected {settings.youtube_expected_channel_handle!r}, got "
             f"{snippet.get('customUrl')!r}."
         )
+    if expected_channel_id and channel_id != expected_channel_id:
+        raise RuntimeError(
+            "Authenticated channel does not match YOUTUBE_EXPECTED_CHANNEL_ID. "
+            f"Expected {expected_channel_id!r}, got {channel_id!r}."
+        )
 
-    return {"channel_id": channel["id"], "title": snippet.get("title", "")}
+    uploads_playlist_id = (
+        channel.get("contentDetails", {}).get("relatedPlaylists", {}).get("uploads", "")
+    )
+    return {
+        "channel_id": channel_id,
+        "title": snippet.get("title", ""),
+        "handle": snippet.get("customUrl", ""),
+        "uploads_playlist_id": uploads_playlist_id,
+    }
