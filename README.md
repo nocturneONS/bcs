@@ -52,8 +52,9 @@ BCS reads PREDYKTOR's annual CSV archives in read-only mode. It supports both no
 
     python scripts/sync_predyktor_archives.py
     python scripts/audit_predyktor_archives.py
+    python scripts/build_player_archive_profiles.py
 
-The same sync and rights audit can be run manually from GitHub Actions → PREDYKTOR archive sync and rights audit. The workflow uploads JSON reports as a 14-day artifact. All current source-provider policies remain blocked for commercial publication until licensing and provenance are verified.
+The profile builder creates multi-season W/L records, recent form, surface and season splits, ranking snapshots and serve metrics. The manual GitHub Actions workflow runs all three commands and uploads sync, rights, coverage and player-profile JSON reports as a 14-day artifact. All current source-provider policies remain blocked for commercial publication until licensing and provenance are verified.
 
 Local API status: GET /api/v1/archives/status. This route reads the local manifest only and does not trigger a network sync.
 
@@ -71,7 +72,8 @@ See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channe
 - [x] Instagram Reels metadata contract
 - [x] Read-only connector for PREDYKTOR annual CSV archives
 - [x] Source provenance and commercial-rights registry (all unverified providers blocked)
-- [ ] Execute first full archive sync and inspect the resulting audit artifact
+- [x] Multi-season player profile and serve-stat aggregation from legacy archives
+- [ ] Execute first full archive sync and inspect the resulting archive, audit and player-profile artifact
 - [ ] Automated research and fact-check orchestration
 - [ ] News discovery adapter (ATP/WTA metadata and links only)
 - [ ] Rights-aware video discovery
