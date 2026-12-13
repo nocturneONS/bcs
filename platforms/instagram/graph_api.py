@@ -4,6 +4,7 @@ The API client is intentionally fail-closed. Publishing requires two disabled-by
 feature flags, explicit human approval, and an asset-rights record for Instagram Reels.
 """
 
+import ipaddress
 import re
 import time
 from typing import Any
@@ -47,7 +48,7 @@ class InstagramGraphClient:
         self.instagram_user_id = user_id
         self.api_version = version
         self._client = httpx.Client(
-            base_url=f"https://graph.instagram.com/{version}",
+            base_url=f"https://graph.instagram.com/{version}/",
             headers={"Authorization": f"Bearer {token}"},
             timeout=timeout_seconds or settings.instagram_request_timeout_seconds,
             transport=transport,
@@ -72,7 +73,7 @@ class InstagramGraphClient:
     ) -> dict[str, Any]:
         response = self._client.request(
             method,
-            f"/{path.lstrip('/')}",
+            path.lstrip("/"),
             params=params,
             data=data,
         )
@@ -80,7 +81,8 @@ class InstagramGraphClient:
             payload = response.json()
         except ValueError:
             payload = {}
-        if not response.is_success or "error" in payload:
+        has_api_error = isinstance(payload, dict) and "error" in payload
+        if not response.is_success or has_api_error:
             error = payload.get("error", {}) if isinstance(payload, dict) else {}
             message = error.get("message", "Instagram Graph API request failed.")
             error_code = error.get("code")
@@ -98,7 +100,7 @@ class InstagramGraphClient:
 
     def verify_account(self) -> dict[str, str]:
         """Verify the token resolves to the configured professional Instagram account."""
-        result = self._request("GET", "/me", params={"fields": "user_id,username,account_type"})
+        result = self._request("GET", "me", params={"fields": "user_id,username,account_type"})
         returned_id = str(result.get("user_id") or result.get("id") or "")
         if returned_id != self.instagram_user_id:
             raise RuntimeError(
@@ -121,10 +123,14 @@ class InstagramGraphClient:
         metadata: InstagramReelMetadata,
         video_url: str,
     ) -> str:
+        if not is_public_https_url(video_url):
+            raise ValueError(
+                "Instagram requires a publicly reachable HTTPS video URL; local/private URLs are rejected."
+            )
         payload = build_reel_payload(metadata, video_url)
         result = self._request(
             "POST",
-            f"/{self.instagram_user_id}/media",
+            f"{self.instagram_user_id}/media",
             data=payload,
         )
         container_id = result.get("id")
@@ -135,7 +141,7 @@ class InstagramGraphClient:
     def get_container_status(self, container_id: str) -> dict[str, str]:
         result = self._request(
             "GET",
-            f"/{container_id}",
+            container_id,
             params={"fields": "id,status_code,status"},
         )
         return {
@@ -170,7 +176,7 @@ class InstagramGraphClient:
     def _publish_container(self, container_id: str) -> str:
         result = self._request(
             "POST",
-            f"/{self.instagram_user_id}/media_publish",
+            f"{self.instagram_user_id}/media_publish",
             data={"creation_id": container_id},
         )
         media_id = result.get("id")
@@ -208,9 +214,23 @@ class InstagramGraphClient:
 
 
 def is_public_https_url(value: str) -> bool:
-    """Return whether a URL is HTTPS and has a hostname (no local file or bare path)."""
+    """Reject non-HTTPS, localhost, local-network and credential-bearing media URLs."""
     try:
         parsed = urlsplit(value)
+        host = (parsed.hostname or "").rstrip(".").lower()
+        if (
+            parsed.scheme != "https"
+            or not host
+            or parsed.username
+            or parsed.password
+            or host == "localhost"
+            or host.endswith((".localhost", ".local"))
+            or "." not in host
+        ):
+            return False
+        try:
+            return ipaddress.ip_address(host).is_global
+        except ValueError:
+            return True
     except ValueError:
         return False
-    return parsed.scheme == "https" and bool(parsed.hostname) and not parsed.username and not parsed.password
