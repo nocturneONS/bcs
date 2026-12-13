@@ -22,9 +22,10 @@ from editorial.ai_provider import (
 from editorial.news_discovery import discover_official_tennis_news
 from editorial.news_research import fetch_official_article_excerpt
 from editorial.topic_triage import rank_and_deduplicate, score_research_item
+from editorial.topic_selection import build_editorial_shortlist
 
 
-async def build_research_report(max_leads: int) -> dict[str, object]:
+async def build_research_report(\n    max_leads: int, *, selection_limit: int = 5, history: list[dict[str, object]] | None = None\n) -> dict[str, object]:
     if not settings.ai_enabled:
         raise RuntimeError("AI is disabled. Set AI_ENABLED=true for this internal research run.")
     if not settings.gemini_api_key:
@@ -104,11 +105,18 @@ async def build_research_report(max_leads: int) -> dict[str, object]:
         lead_id = str((item.get("lead") or {}).get("id"))
         item["triage"] = triage_by_id.get(lead_id) or score_research_item(item)
 
+    shortlist = build_editorial_shortlist(
+        ranked_topics,
+        limit=selection_limit,
+        history=history,
+    )
+
     return {
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "workflow": "official_news_discovery_to_gemini_research_and_triage",
+        "workflow": "official_news_discovery_to_gemini_research_triage_and_selection",
         "items": items,
         "ranked_topics": ranked_topics,
+        "editorial_shortlist": shortlist,
         "triage_summary": {
             "discovered_items": len(items),
             "unique_story_clusters": len(ranked_topics),
@@ -140,6 +148,13 @@ async def build_research_report(max_leads: int) -> dict[str, object]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--max-leads", type=int, default=10)
+    parser.add_argument("--selection-limit", type=int, default=5)
+    parser.add_argument(
+        "--history",
+        type=Path,
+        default=None,
+        help="Optional JSON array of previously used topics, each with title and/or url.",
+    )
     parser.add_argument(
         "--output",
         type=Path,
@@ -148,9 +163,27 @@ def main() -> int:
     args = parser.parse_args()
     if not 1 <= args.max_leads <= 20:
         parser.error("--max-leads must be between 1 and 20")
+    if not 1 <= args.selection_limit <= 20:
+        parser.error("--selection-limit must be between 1 and 20")
+
+    history: list[dict[str, object]] = []
+    if args.history is not None:
+        try:
+            loaded = json.loads(args.history.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            parser.error(f"Cannot read --history JSON: {exc}")
+        if not isinstance(loaded, list) or any(not isinstance(row, dict) for row in loaded):
+            parser.error("--history must contain a JSON array of objects.")
+        history = loaded
 
     try:
-        report = asyncio.run(build_research_report(args.max_leads))
+        report = asyncio.run(
+            build_research_report(
+                args.max_leads,
+                selection_limit=args.selection_limit,
+                history=history,
+            )
+        )
     except (RuntimeError, ValueError, httpx.HTTPError) as exc:
         parser.exit(2, f"Research run not started: {exc}\n")
 
@@ -160,7 +193,9 @@ def main() -> int:
         encoding="utf-8",
     )
     successful = sum(item.get("status") == "needs_human_review" for item in report["items"])
+    shortlist = report["editorial_shortlist"]
     print(f"Prepared {successful}/{len(report['items'])} Gemini research packs.")
+    print(f"Editorial shortlist: {shortlist['selected_count']} topics.")
     print(f"Report: {args.output}")
     print("All claims remain unverified; no draft was queued or published.")
     return 0
