@@ -83,3 +83,28 @@ def test_player_research_excludes_walkovers_from_performance_totals() -> None:
     assert report["match_count"] == 1
     assert report["overall_summary"]["matches"] == 0
     assert report["overall_summary"]["aces"] is None
+
+def test_sparse_stats_do_not_mix_unpaired_ratio_denominators() -> None:
+    report = build_player_archive_research(
+        [
+            _match(
+                year=2026, tournament="Roland Garros", score="6-4 6-4",
+                winner="Matteo Berrettini", row=2,
+                a_stats={"service_points_played": 100},
+                b_stats={},
+            ),
+            _match(
+                year=2026, tournament="Roland Garros", score="6-4 6-4",
+                winner="Matteo Berrettini", row=3,
+                a_stats={"first_serves_in": 60},
+                b_stats={},
+            ),
+        ],
+        player_name="Matteo Berrettini",
+        tournament="Roland Garros",
+        years=[2026],
+    )
+
+    summary = report["year_summaries"]["2026"]
+    assert summary["first_serve_in_pct"] is None
+    assert summary["stat_coverage"].get("first_serve_in_pct", 0) == 0
