@@ -1,6 +1,6 @@
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Iterable
+from datetime import UTC, datetime
 
 
 class RightsNotClearedError(PermissionError):
@@ -35,11 +35,11 @@ def assert_asset_publishable(
             f"Asset is not cleared for platform {platform!r}."
         )
 
-    current_time = now or datetime.now(timezone.utc)
+    current_time = now or datetime.now(UTC)
     if rights.valid_until is not None:
         expiry = rights.valid_until
         if expiry.tzinfo is None:
-            expiry = expiry.replace(tzinfo=timezone.utc)
+            expiry = expiry.replace(tzinfo=UTC)
         if expiry <= current_time:
             raise RightsNotClearedError("Asset permission has expired.")
 
