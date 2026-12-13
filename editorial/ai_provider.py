@@ -126,17 +126,26 @@ class GeminiFreeProvider:
                 "responseMimeType": "application/json",
             },
         }
-        url = self.endpoint.format(model=self.model)
         headers = {"x-goog-api-key": self.api_key, "Content-Type": "application/json"}
+        # A 503 is model-capacity pressure, not a bad credential. Try the other
+        # explicitly approved low-cost model once before surfacing the failure.
+        models_to_try = [self.model] + sorted(FREE_MODELS - {self.model})
+        attempted_models: list[str] = []
+        response: httpx.Response | None = None
 
         try:
-            if self._client is not None:
-                response = await self._client.post(
-                    url, headers=headers, json=payload, timeout=self.timeout_seconds
-                )
-            else:
-                async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                    response = await client.post(url, headers=headers, json=payload)
+            for model_name in models_to_try:
+                attempted_models.append(model_name)
+                url = self.endpoint.format(model=model_name)
+                if self._client is not None:
+                    response = await self._client.post(
+                        url, headers=headers, json=payload, timeout=self.timeout_seconds
+                    )
+                else:
+                    async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
+                        response = await client.post(url, headers=headers, json=payload)
+                if response.status_code != 503 or model_name == models_to_try[-1]:
+                    break
         except httpx.TimeoutException as exc:
             raise AIProviderError("Gemini request timed out; check connection and retry later.") from exc
         except httpx.RequestError as exc:
@@ -144,8 +153,12 @@ class GeminiFreeProvider:
                 f"Gemini network request failed ({type(exc).__name__}); check internet/DNS/proxy."
             ) from exc
 
+        assert response is not None
         if response.is_error:
-            raise AIProviderError(_safe_api_error(response, self.api_key))
+            diagnostic = _safe_api_error(response, self.api_key)
+            if len(attempted_models) > 1:
+                diagnostic += f"; automatic fallback also tried {attempted_models[-1]}"
+            raise AIProviderError(diagnostic)
 
         try:
             body = response.json()
