@@ -37,11 +37,18 @@ class EditorialShortlistTopic(BaseModel):
     suggested_angle: str | None = Field(default=None, max_length=300)
     suggested_hook_prompt: str | None = Field(default=None, max_length=300)
     story_direction: str | None = Field(default=None, max_length=1000)
+    source_license: str | None = Field(default=None, max_length=120)
+    source_license_url: AnyHttpUrl | None = None
+    attribution_required: bool = False
+    secondary_sources_required: bool = True
+    media_rights_note: str | None = Field(default=None, max_length=500)
 
     @model_validator(mode="after")
     def require_https(self) -> "EditorialShortlistTopic":
         if self.source_url.scheme != "https":
             raise ValueError("Editorial source_url must use HTTPS.")
+        if self.source_license_url and self.source_license_url.scheme != "https":
+            raise ValueError("Source license URL must use HTTPS.")
         return self
 
 
