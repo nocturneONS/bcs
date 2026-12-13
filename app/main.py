@@ -1,4 +1,7 @@
 import hmac
+from uuid import UUID
+
+import asyncpg
 
 from editorial.ai_provider import (
     AIProviderError,
@@ -8,7 +11,10 @@ from editorial.ai_provider import (
 from editorial.drafting import build_editorial_draft
 from editorial.models import EditorialDraftRequest
 from editorial.workflow import EditorialWorkflowRequest, prepare_editorial_workflow
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Query
+
+from editorial.history_api import EditorialDecisionRequest, EditorialShortlistIngestRequest
+from editorial.history_store import list_decisions, list_topics, record_decision, upsert_shortlist
 
 from app.settings import settings
 from archive_connector.client import load_sync_manifest
@@ -155,3 +161,99 @@ async def prepare_editorial_draft(
         "model": provider.last_model or settings.gemini_model,
         "publishing_enabled": settings.publishing_enabled,
     }
+
+
+
+def _require_editorial_admin(authorization: str | None) -> None:
+    expected_token = settings.ai_research_admin_token
+    if not expected_token or not authorization or not hmac.compare_digest(
+        authorization, f"Bearer {expected_token}"
+    ):
+        raise HTTPException(status_code=401, detail="Administrator authorization required.")
+
+
+def _history_storage_unavailable(exc: Exception) -> HTTPException:
+    return HTTPException(
+        status_code=503,
+        detail=(
+            "Editorial history storage is unavailable. Check DATABASE_URL and apply "
+            "database/migrations/002_editorial_topic_history.sql."
+        ),
+    )
+
+
+@app.get("/api/v1/editorial/topics")
+async def get_editorial_topics(
+    authorization: str | None = Header(default=None),
+    status: str | None = Query(default=None, max_length=40),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, object]:
+    """List persistent editorial topics; administrator access only."""
+    _require_editorial_admin(authorization)
+    try:
+        topics = await list_topics(status=status, limit=limit)
+    except (asyncpg.PostgresError, OSError) as exc:
+        raise _history_storage_unavailable(exc) from exc
+    return {"topics": topics, "count": len(topics)}
+
+
+@app.post("/api/v1/editorial/topics/ingest")
+async def ingest_editorial_shortlist(
+    request: EditorialShortlistIngestRequest,
+    authorization: str | None = Header(default=None),
+) -> dict[str, object]:
+    """Persist shortlist proposals while preserving existing editorial decisions."""
+    _require_editorial_admin(authorization)
+    try:
+        topics = await upsert_shortlist(request.selected_topics)
+    except (asyncpg.PostgresError, OSError) as exc:
+        raise _history_storage_unavailable(exc) from exc
+    return {
+        "saved_count": len(topics),
+        "topics": topics,
+        "editorial_status": "pending_editor_selection",
+        "automatic_approval": False,
+        "publish_status": "not_queued",
+    }
+
+
+@app.post("/api/v1/editorial/topics/{topic_id}/decisions")
+async def decide_editorial_topic(
+    topic_id: UUID,
+    request: EditorialDecisionRequest,
+    authorization: str | None = Header(default=None),
+) -> dict[str, object]:
+    """Record an auditable editorial decision; never triggers publication."""
+    _require_editorial_admin(authorization)
+    try:
+        topic = await record_decision(
+            topic_id,
+            action=request.action,
+            notes=request.notes,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (asyncpg.PostgresError, OSError) as exc:
+        raise _history_storage_unavailable(exc) from exc
+    if topic is None:
+        raise HTTPException(status_code=404, detail="Editorial topic not found.")
+    return {
+        "topic": topic,
+        "decision_recorded": True,
+        "publishing_triggered": False,
+    }
+
+
+@app.get("/api/v1/editorial/topics/{topic_id}/decisions")
+async def get_editorial_topic_decisions(
+    topic_id: UUID,
+    authorization: str | None = Header(default=None),
+    limit: int = Query(default=50, ge=1, le=200),
+) -> dict[str, object]:
+    """Return the append-only decision history for one topic."""
+    _require_editorial_admin(authorization)
+    try:
+        decisions = await list_decisions(topic_id, limit=limit)
+    except (asyncpg.PostgresError, OSError) as exc:
+        raise _history_storage_unavailable(exc) from exc
+    return {"decisions": decisions, "count": len(decisions)}
