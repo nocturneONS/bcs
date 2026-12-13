@@ -200,6 +200,7 @@ def main() -> None:
         "skipped_playlists": result["skipped"],
         "failed_playlists": result["failed"],
         "remaining_non_private_target_ids": remaining_non_private,
+        "verification_errors": verification_errors,
         "message": (
             "All approved legacy playlists are confirmed private."
             if not remaining_non_private and not result["failed"]
@@ -216,6 +217,8 @@ def main() -> None:
         "updated_playlists": result["updated"],
         "skipped_playlists": result["skipped"],
         "failed_playlists": result["failed"],
+        "direct_verification": report["direct_verification"],
+        "verification_errors": verification_errors,
         "message": report["message"],
         "report_path": str(output_path),
     }, indent=2, ensure_ascii=False))
