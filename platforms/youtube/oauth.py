@@ -26,6 +26,7 @@ def load_youtube_credentials(token_path: str | Path | None = None) -> Any:
         credentials.refresh(Request())
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(credentials.to_json(), encoding="utf-8")
+        path.chmod(0o600)
 
     if not credentials.valid:
         raise RuntimeError("YouTube OAuth credentials are invalid or expired. Re-authorize.")
@@ -50,3 +51,32 @@ def build_youtube_analytics_service(credentials: Any | None = None) -> Any:
         credentials=resolved_credentials,
         cache_discovery=False,
     )
+
+
+def verify_expected_upload_channel(youtube_service: Any) -> dict[str, str]:
+    """Fail closed unless OAuth resolves to exactly the configured channel."""
+    response = youtube_service.channels().list(
+        part="id,snippet",
+        mine=True,
+        maxResults=50,
+    ).execute()
+    channels = response.get("items", [])
+    expected_handle = settings.youtube_expected_channel_handle.casefold()
+
+    if len(channels) != 1:
+        raise RuntimeError(
+            "OAuth must resolve to exactly one YouTube channel before upload. "
+            f"Google returned {len(channels)} channels; refusing ambiguous publication."
+        )
+
+    channel = channels[0]
+    snippet = channel.get("snippet", {})
+    actual_handle = snippet.get("customUrl", "").casefold()
+    if not expected_handle or actual_handle != expected_handle:
+        raise RuntimeError(
+            "Authenticated channel does not match YOUTUBE_EXPECTED_CHANNEL_HANDLE. "
+            f"Expected {settings.youtube_expected_channel_handle!r}, got "
+            f"{snippet.get('customUrl')!r}."
+        )
+
+    return {"channel_id": channel["id"], "title": snippet.get("title", "")}
