@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import AnyHttpUrl, BaseModel, Field, model_validator
+from pydantic import AliasChoices, AnyHttpUrl, BaseModel, Field, model_validator
 
 
 ContentPillar = Literal[
@@ -42,7 +42,9 @@ class IdeaScores(BaseModel):
 
 class EditorialDraftRequest(BaseModel):
     topic: str = Field(min_length=8, max_length=240)
-    pillar: ContentPillar
+    pillar: ContentPillar = Field(
+        validation_alias=AliasChoices("pillar", "content_pillar")
+    )
     angle: str | None = Field(default=None, max_length=300)
     sources: list[EvidenceSource] = Field(min_length=1, max_length=20)
     facts: list[EvidenceFact] = Field(min_length=1, max_length=12)
