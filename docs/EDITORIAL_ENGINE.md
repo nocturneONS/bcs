@@ -259,3 +259,20 @@ With the API running locally and the same `DATABASE_URL` and `AI_RESEARCH_ADMIN_
     python scripts/smoke_test_editorial_history.py
 
 The script uses a unique synthetic URL on `example.com`, verifies authentication, initial persistence, the approval gate, fact-check and rights decisions, idempotent re-ingest, preservation of decisions and the audit log. It never calls `mark_published`, queues content or publishes. It removes its synthetic topic and cascading decision events from the configured database when finished. Do not interrupt the process during cleanup. The test requires the API and script to use the same BCS database.
+
+## Editorial review dashboard
+
+The first-party, same-origin review page is available at `/admin/editorial` when the FastAPI application is running. It uses the protected editorial history API and supports:
+
+- listing and filtering persisted topics;
+- opening the original HTTPS source;
+- inspecting suggested angle, story direction, priority and triage score;
+- recording select, defer or reject decisions;
+- recording human fact-check and media-rights decisions;
+- approving a topic only after both required gates are satisfied;
+- reviewing the append-only decision history.
+
+Open the page in the same browser origin as the API and enter the value of `AI_RESEARCH_ADMIN_TOKEN`. The bearer token is held only in page memory, is not written to localStorage/sessionStorage, and is cleared when Disconnect is selected or the page is closed. Use HTTPS whenever the dashboard is exposed beyond localhost. Do not expose this internal admin page publicly without an additional deployment-level access control layer.
+
+The dashboard deliberately has no publish action. It cannot queue or upload content, and global/platform publishing switches remain disabled. Approval means editorial approval for production, not permission to publish.
+
