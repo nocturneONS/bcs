@@ -8,12 +8,12 @@ The owner reports that SprayLore has been inactive for at least 365 days. The pu
 
 ## Before changing the channel
 
-1. Confirm the Google identity has owner or manager access to the exact @SprayLore channel.
-2. Confirm there are no active Community Guidelines strikes or unresolved copyright issues that would block the relaunch.
-3. Save a record of the current channel name, handle, description, videos and playlists.
-4. The owner approved setting all existing non-private uploads and Shorts to private. Do not delete videos or playlists. Run the YouTube upload inventory first, review the dry-run JSON report, and then use the explicit apply command documented in SOCIAL_INTEGRATIONS.md.
-5. Keep playlist structures intact. Review playlist visibility separately; this operation changes video privacy only.
-6. Verify the channel ID returned by the OAuth setup script matches the target channel.
+1. [x] Verify that the authenticated Google identity can manage the exact @SprayLore channel; the API resolved the expected channel ID and accepted a video privacy update.
+2. [ ] Confirm there are no active Community Guidelines strikes or unresolved copyright issues that would block the relaunch.
+3. [ ] Save a record of the current channel name, handle, description, videos and playlists before any rebrand changes.
+4. [x] Completed 2026-12-13: the owner-approved archival workflow set the only eligible non-private legacy upload to private. The final API inventory reported 0 remaining eligible non-private uploads. No videos or playlists were deleted.
+5. [ ] Keep playlist structures intact and run the separate read-only playlist visibility audit. Do not change playlist visibility or contents without separate approval.
+6. [x] Verify that the OAuth-resolved channel ID matches the target channel: UCYdYDV5pqAkL2-ttgQwMLBQ.
 
 ## Rebrand checklist
 
