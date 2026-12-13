@@ -3,50 +3,65 @@
 **See Tennis Differently.** A faceless, English-language tennis media brand for Instagram Reels and YouTube Shorts.
 
 ## Scope
+
 - Instagram Reels
 - YouTube Shorts
 - YouTube long-form is explicitly out of scope for the initial release.
 
 ## Editorial pillars
-1. The Numbers — verified stats, records, rankings and player comparisons.
-2. The Stories — comebacks, milestones and surprising context.
-3. The Rivalries — H2H comparisons and stylistic matchups.
-4. The Court — timely results, tournament moments and news.
-5. The Inside Game — tactics, technique and explainers.
 
-## Workflow
-Discover topic/assets → build evidence pack → fact-check → score editorial idea → write short-form script → verify media rights → render vertical master → adapt metadata per platform → quality gate → approve/publish → ingest metrics → learn.
+1. **The Numbers** — verified stats, records, rankings and player comparisons.
+2. **The Stories** — comebacks, milestones and surprising context.
+3. **The Rivalries** — head-to-head comparisons and stylistic matchups.
+4. **The Court** — timely results, tournament moments and news.
+5. **The Inside Game** — tactics, technique and explainers.
+
+## Core workflow
+
+Discover topic/assets → build evidence pack → fact-check → score the idea → write a short-form script → verify media rights → render a vertical master → adapt metadata per platform → quality gate → approve/publish → ingest metrics → learn.
+
+One editorial idea can produce two separate platform variants. We do not blindly repost identical metadata or ignore each platform's publishing constraints.
 
 ## Principles
+
 - No unlicensed broadcast clips or downloaded social videos.
 - Public availability is not permission to reuse.
 - Every third-party asset requires documented rights and platform permissions.
 - No fabricated stats, quotes, match facts or attribution.
 - Human approval stays enabled until quality is proven.
 - No fake engagement, mass following or unsolicited DM automation.
+- Publishing is disabled by default; YouTube uploads default to private.
 
 ## Development
-Python 3.11+.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-uvicorn app.main:app --reload
-```
+Python 3.11+ and FFmpeg/ffprobe for local video validation.
+
+    python -m venv .venv
+    source .venv/bin/activate
+    pip install -e ".[dev]"
+    cp .env.example .env
+    uvicorn app.main:app --reload
 
 OpenAPI: http://127.0.0.1:8000/docs
 
-Copy .env.example to .env. Never commit credentials.
+Never commit .env, OAuth client JSON or OAuth token JSON.
+
+## YouTube OAuth setup
+
+See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channel to be rebranded. Verify the channel printed by the OAuth script before enabling uploads.
 
 ## MVP
+
 - [x] Repo bootstrap, scope and brand documentation
 - [x] PostgreSQL schema for editorial, assets, rights, platform variants and metrics
 - [x] FastAPI health and draft endpoints
-- [ ] Tennis data adapters
+- [x] Rights gate and vertical/square Shorts format validation
+- [x] YouTube OAuth, upload and Shorts analytics adapters (publishing disabled by default)
+- [x] Instagram Reels metadata contract
+- [ ] Connect real tennis data sources through read-only adapters
 - [ ] Research and fact-check orchestration
 - [ ] Rights-aware video discovery
 - [ ] Deterministic 9:16 renderer
-- [ ] Instagram Reels publishing
-- [ ] YouTube Shorts publishing
+- [ ] Verify OAuth channel identity and run a private YouTube upload test
+- [ ] Instagram Graph API publishing adapter
 - [ ] Metrics ingestion and dashboard
