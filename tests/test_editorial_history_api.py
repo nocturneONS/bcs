@@ -85,7 +85,7 @@ def test_decision_route_records_action_but_never_publishes(monkeypatch):
     monkeypatch.setattr(settings, "ai_research_admin_token", "history-admin")
     topic_id = uuid4()
 
-    async def fake_decision(received_id, *, action, actor, notes):
+    async def fake_decision(received_id, *, action, notes):
         assert received_id == topic_id
         assert action == "select"
         assert notes == "Worth researching"
