@@ -2,6 +2,7 @@ from editorial.evergreen_discovery import (
     PUBLISHER_SOURCES,
     SourceEvidence,
     _host_allowed,
+    _Excerpt,
 )
 
 
@@ -49,3 +50,10 @@ def test_round_robin_keeps_all_publishers_in_small_shortlist():
 
     selected = _round_robin(buckets, 3)
     assert [item.publisher for item in selected] == ["BBC", "ESPN", "Roland-Garros"]
+
+
+
+def test_excerpt_parser_handles_meta_without_property_or_name():
+    parser = _Excerpt()
+    parser.feed("<html><head><meta><meta content='A description'></head><body></body></html>")
+    assert parser.description == ""
