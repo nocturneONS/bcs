@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     youtube_publishing_enabled: bool = False
     youtube_client_secrets_file: str = "client_secret.json"
     youtube_token_path: str = ".secrets/youtube-token.json"
+    youtube_token_json: str = ""
     youtube_expected_channel_handle: str = "@SprayLore"
 
 
