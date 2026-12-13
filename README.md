@@ -46,6 +46,17 @@ OpenAPI: http://127.0.0.1:8000/docs
 
 Never commit .env, OAuth client JSON or OAuth token JSON.
 
+## PREDYKTOR archive connector
+
+BCS reads PREDYKTOR's annual CSV archives in read-only mode. It supports both normalized data/archives exports and legacy annual archiwum folders. It does not access PREDYKTOR NeonDB, bookmaker odds or MTO records. See docs/PREDYKTOR_ARCHIVES.md and docs/SOURCE_RIGHTS_AUDIT.md.
+
+    python scripts/sync_predyktor_archives.py
+    python scripts/audit_predyktor_archives.py
+
+The same sync and rights audit can be run manually from GitHub Actions → PREDYKTOR archive sync and rights audit. The workflow uploads JSON reports as a 14-day artifact. All current source-provider policies remain blocked for commercial publication until licensing and provenance are verified.
+
+Local API status: GET /api/v1/archives/status. This route reads the local manifest only and does not trigger a network sync.
+
 ## YouTube OAuth setup
 
 See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channel to be rebranded. Verify the channel printed by the OAuth script before enabling uploads.
@@ -58,8 +69,11 @@ See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channe
 - [x] Rights gate and vertical/square Shorts format validation
 - [x] YouTube OAuth, upload and Shorts analytics adapters (publishing disabled by default)
 - [x] Instagram Reels metadata contract
-- [ ] Connect real tennis data sources through read-only adapters
-- [ ] Research and fact-check orchestration
+- [x] Read-only connector for PREDYKTOR annual CSV archives
+- [x] Source provenance and commercial-rights registry (all unverified providers blocked)
+- [ ] Execute first full archive sync and inspect the resulting audit artifact
+- [ ] Automated research and fact-check orchestration
+- [ ] News discovery adapter (ATP/WTA metadata and links only)
 - [ ] Rights-aware video discovery
 - [ ] Deterministic 9:16 renderer
 - [ ] Verify OAuth channel identity and run a private YouTube upload test
