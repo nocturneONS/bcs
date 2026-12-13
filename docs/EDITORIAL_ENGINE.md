@@ -250,3 +250,12 @@ Supported decisions:
 The API does not publish or queue content. `mark_published` is an audit action, not an upload action. The decision log records every accepted change. The shared admin token is a single-operator gate, not multi-user identity; actor attribution remains `admin` until a proper user/authentication system is implemented. Do not expose these endpoints publicly without stronger identity, CSRF and rate-limit controls.
 
 Database migration is not automatically applied at app startup. Until the migration has been run against the intended BCS database, the history endpoints return HTTP 503 rather than silently falling back to an in-memory or file-based store.
+
+
+### Reversible end-to-end smoke test
+
+With the API running locally and the same `DATABASE_URL` and `AI_RESEARCH_ADMIN_TOKEN` loaded from `.env`, run:
+
+    python scripts/smoke_test_editorial_history.py
+
+The script uses a unique synthetic URL on `example.com`, verifies authentication, initial persistence, the approval gate, fact-check and rights decisions, idempotent re-ingest, preservation of decisions and the audit log. It never calls `mark_published`, queues content or publishes. It removes its synthetic topic and cascading decision events from the configured database when finished. Do not interrupt the process during cleanup. The test requires the API and script to use the same BCS database.
