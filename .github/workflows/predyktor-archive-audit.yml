@@ -34,12 +34,14 @@ jobs:
         run: >-
           python scripts/audit_predyktor_archives.py
           --cache-dir .cache/predyktor-archives
+          --registry config/source_registry.json
           > archive-rights-audit.json
       - name: Build multi-season player profiles
         run: >-
           python scripts/build_player_archive_profiles.py
           --cache-dir .cache/predyktor-archives
           --output .cache/predyktor-archives/player_profiles.json
+          --registry config/source_registry.json
       - name: Upload archive, audit and player profiles
         uses: actions/upload-artifact@v4
         with:
