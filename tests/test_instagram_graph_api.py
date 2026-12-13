@@ -29,14 +29,14 @@ def test_build_reel_payload_requires_https_url():
         build_reel_payload(InstagramReelMetadata(), "http://localhost/video.mp4")
 
 
-def test_verify_account_checks_configured_identity_and_professional_type():
+def test_verify_account_checks_configured_identity_and_supported_fields():
     def handler(request):
         assert request.url.path == "/v27.0/me"
+        assert request.url.params["fields"] == "user_id,username"
         assert request.headers["authorization"] == "Bearer test-token"
         return httpx.Response(200, json={
             "user_id": "123456",
             "username": "bettercourtside",
-            "account_type": "BUSINESS",
         })
 
     with make_client(handler) as client:
@@ -45,7 +45,6 @@ def test_verify_account_checks_configured_identity_and_professional_type():
     assert account == {
         "user_id": "123456",
         "username": "bettercourtside",
-        "account_type": "BUSINESS",
     }
 
 
@@ -124,7 +123,6 @@ def test_full_publish_flow_waits_for_processing_before_media_publish(monkeypatch
             return httpx.Response(200, json={
                 "user_id": "123456",
                 "username": "bettercourtside",
-                "account_type": "MEDIA_CREATOR",
             })
         if request.method == "POST" and request.url.path.endswith("/123456/media"):
             return httpx.Response(200, json={"id": "container-1"})
