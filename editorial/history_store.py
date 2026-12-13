@@ -207,11 +207,15 @@ async def record_decision(
                 raise ValueError(
                     "Publication can only be recorded after fact-check, rights clearance and human approval."
                 )
+            # Actions that directly change editorial_status (select/reject/defer)
+            # must not assign that column a second time in the same UPDATE.
+            publication_status_assignment = (
+                ", editorial_status = 'published'" if action == "mark_published" else ""
+            )
             row = await connection.fetchrow(
                 f"""
                 UPDATE editorial_topic_records
-                SET {field} = $2,
-                    editorial_status = CASE WHEN $4::text = 'mark_published' THEN 'published' ELSE editorial_status END,
+                SET {field} = $2{publication_status_assignment},
                     decision_notes = CASE WHEN $3::text IS NULL THEN decision_notes ELSE $3 END,
                     selected_at = CASE WHEN $4::text = 'select' THEN COALESCE(selected_at, NOW()) ELSE selected_at END,
                     published_at = CASE WHEN $4::text = 'mark_published' THEN NOW() ELSE published_at END,
