@@ -1,0 +1,103 @@
+import asyncio
+import json
+
+import httpx
+import pytest
+
+from editorial.ai_provider import (
+    AIProviderError,
+    GeminiFreeProvider,
+    ResearchAssistRequest,
+)
+
+
+def make_request() -> ResearchAssistRequest:
+    return ResearchAssistRequest(
+        topic="A surprising comeback at the Australian Open",
+        sources=[
+            {
+                "id": "source-1",
+                "title": "Official match report",
+                "publisher": "ATP Tour",
+                "url": "https://www.atptour.com/en/news/example",
+                "excerpt": (
+                    "The official report says the player recovered from a set down "
+                    "and won the match in four sets."
+                ),
+            }
+        ],
+    )
+
+
+def test_gemini_research_response_is_validated_and_source_linked():
+    output = {
+        "suggested_angle": "How the comeback changed the momentum",
+        "concise_summary": "The supplied report describes a comeback from a set down.",
+        "candidate_claims": [
+            {
+                "statement": "The player recovered from a set down.",
+                "source_ids": ["source-1"],
+                "confidence": "high",
+                "verification_questions": ["Can the official match score be cross-checked?"],
+            }
+        ],
+        "missing_information": ["Exact set scores"],
+        "human_review_required": True,
+    }
+
+    def handler(request):
+        assert request.headers["x-goog-api-key"] == "test-key"
+        body = {
+            "candidates": [
+                {"content": {"parts": [{"text": json.dumps(output)}]}}
+            ]
+        }
+        return httpx.Response(200, json=body, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = GeminiFreeProvider(api_key="test-key", client=client)
+            return await provider.assist_research(make_request())
+
+    result = asyncio.run(run())
+    assert result.candidate_claims[0].source_ids == ["source-1"]
+    assert result.human_review_required is True
+
+
+def test_rejects_claims_that_reference_unknown_sources():
+    output = {
+        "suggested_angle": "An angle grounded in the supplied report",
+        "concise_summary": "A sufficiently long summary of the supplied report.",
+        "candidate_claims": [
+            {
+                "statement": "A claim with a fabricated source reference.",
+                "source_ids": ["not-provided"],
+                "confidence": "low",
+                "verification_questions": [],
+            }
+        ],
+        "missing_information": [],
+        "human_review_required": True,
+    }
+
+    def handler(request):
+        body = {"candidates": [{"content": {"parts": [{"text": json.dumps(output)}]}}]}
+        return httpx.Response(200, json=body, request=request)
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = GeminiFreeProvider(api_key="test-key", client=client)
+            await provider.assist_research(make_request())
+
+    with pytest.raises(AIProviderError, match="unknown source IDs"):
+        asyncio.run(run())
+
+
+def test_only_allowlisted_free_models_are_accepted():
+    with pytest.raises(ValueError, match="free-model allowlist"):
+        GeminiFreeProvider(api_key="test-key", model="gemini-pro-paid")
+
+
+def test_api_key_is_required():
+    with pytest.raises(ValueError, match="API key"):
+        GeminiFreeProvider(api_key=" ")
