@@ -166,3 +166,39 @@ def test_retries_with_alternate_allowlisted_model_after_503():
     assert len(calls) == 2
     assert "gemini-3.8-flash:generateContent" in calls[0]
     assert "gemini-3.1-flash-lite:generateContent" in calls[1]
+
+
+
+def test_retries_alternate_model_after_primary_timeout():
+    output = {
+        "suggested_angle": "A fallback model can prepare a sourced angle",
+        "concise_summary": "This response is generated after the primary model times out.",
+        "candidate_claims": [],
+        "missing_information": ["Independent confirmation"],
+        "human_review_required": True,
+    }
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if len(calls) == 1:
+            raise httpx.ReadTimeout("simulated timeout", request=request)
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(output)}]}}]},
+            request=request,
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = GeminiFreeProvider(
+                api_key="test-key", model="gemini-3.8-flash",
+                timeout_seconds=0.01, client=client
+            )
+            result = await provider.assist_research(make_request())
+            return provider, result
+
+    provider, result = asyncio.run(run())
+    assert result.human_review_required is True
+    assert provider.last_model == "gemini-3.1-flash-lite"
+    assert len(calls) == 2
