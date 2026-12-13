@@ -35,7 +35,6 @@
       "source_id": "tennis_score_service",
       "name": "Tennis score service (TNS)",
       "origin": "Predyktor scripts/archive_atp_results_tns.py; endpoint root is gettennisscore.com/v2/public/results.",
-      "origin_url": "https://gettennisscore.com/",
       "rights_status": "pending_review",
       "commercial_publication_allowed": false,
       "commercial_derived_statistics_allowed": false,
@@ -64,6 +63,18 @@
       "terms_url": "",
       "notes": "Original acquisition source and license must be documented. Do not assume repository ownership implies rights to the underlying data."
     },
+    "WIKIPEDIA": {
+      "source_id": "wikipedia_evergreen_research",
+      "name": "Wikipedia article text for evergreen tennis research",
+      "origin": "English Wikipedia MediaWiki API; each page must be checked for its current license and attribution details.",
+      "origin_url": "https://en.wikipedia.org/",
+      "rights_status": "review_required",
+      "commercial_publication_allowed": false,
+      "commercial_derived_statistics_allowed": false,
+      "terms_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "license": "CC BY-SA 4.0",
+      "notes": "Article text is generally available under CC BY-SA 4.0 subject to attribution and share-alike requirements. Page-level exceptions and third-party media must be checked separately. Do not reuse embedded images/video based on the article-text license."
+    },
     "UNKNOWN": {
       "source_id": "unknown_source",
       "name": "Unknown or missing data provider",
@@ -79,14 +90,14 @@
   "news_sources": {
     "ATP_NEWS": {
       "url": "https://www.atptour.com/en/news",
-      "intended_use": "topic discovery and factual cross-checking",
+      "intended_use": "optional topic discovery and factual cross-checking",
       "full_article_republication_allowed": false,
       "media_reuse_allowed": false,
       "status": "metadata_and_link_only_pending_terms_review"
     },
     "WTA_NEWS": {
       "url": "https://www.wtatennis.com/news",
-      "intended_use": "topic discovery and factual cross-checking",
+      "intended_use": "optional topic discovery and factual cross-checking",
       "full_article_republication_allowed": false,
       "media_reuse_allowed": false,
       "status": "metadata_and_link_only_pending_terms_review"
