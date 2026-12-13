@@ -81,7 +81,9 @@ See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channe
 - [x] Multi-season player profile and serve-stat aggregation from legacy archives
 - [ ] Execute first full archive sync and inspect the resulting archive, audit and player-profile artifact
 - [ ] Automated research and fact-check orchestration
+- [ ] Build graphical editorial approval dashboard and connect it to the protected history API
 - [x] Opt-in Gemini free-tier research-assist API (disabled by default; human review required)
+- [x] Persistent editorial history, duplicate avoidance and protected decision-audit API (database migration must be applied to the configured BCS database)
 - [x] News discovery adapter (ATP/WTA metadata and links only; research/fact-check orchestration remains pending)
 - [ ] Rights-aware video discovery
 - [ ] Deterministic 9:16 renderer
