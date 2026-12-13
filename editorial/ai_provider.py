@@ -96,6 +96,7 @@ class GeminiFreeProvider:
         self.model = model
         self.timeout_seconds = timeout_seconds
         self._client = client
+        self.last_model: str | None = None
 
     async def assist_research(self, request: ResearchAssistRequest) -> ResearchAssistResult:
         source_ids = {source.id for source in request.sources}
@@ -131,34 +132,46 @@ class GeminiFreeProvider:
         # explicitly approved low-cost model once before surfacing the failure.
         models_to_try = [self.model] + sorted(FREE_MODELS - {self.model})
         attempted_models: list[str] = []
+        failures: list[str] = []
         response: httpx.Response | None = None
+        successful_model: str | None = None
 
-        try:
-            for model_name in models_to_try:
-                attempted_models.append(model_name)
-                url = self.endpoint.format(model=model_name)
+        for model_name in models_to_try:
+            attempted_models.append(model_name)
+            url = self.endpoint.format(model=model_name)
+            try:
                 if self._client is not None:
-                    response = await self._client.post(
+                    candidate_response = await self._client.post(
                         url, headers=headers, json=payload, timeout=self.timeout_seconds
                     )
                 else:
                     async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
-                        response = await client.post(url, headers=headers, json=payload)
-                if response.status_code != 503 or model_name == models_to_try[-1]:
-                    break
-        except httpx.TimeoutException as exc:
-            raise AIProviderError("Gemini request timed out; check connection and retry later.") from exc
-        except httpx.RequestError as exc:
-            raise AIProviderError(
-                f"Gemini network request failed ({type(exc).__name__}); check internet/DNS/proxy."
-            ) from exc
+                        candidate_response = await client.post(url, headers=headers, json=payload)
+            except httpx.TimeoutException:
+                failures.append(f"{model_name}: timeout after {self.timeout_seconds:g}s")
+                continue
+            except httpx.RequestError as exc:
+                failures.append(f"{model_name}: network error ({type(exc).__name__})")
+                continue
 
-        assert response is not None
-        if response.is_error:
-            diagnostic = _safe_api_error(response, self.api_key)
-            if len(attempted_models) > 1:
-                diagnostic += f"; automatic fallback also tried {attempted_models[-1]}"
-            raise AIProviderError(diagnostic)
+            response = candidate_response
+            if response.status_code == 503:
+                failures.append(f"{model_name}: {_safe_api_error(response, self.api_key)}")
+                continue
+            if response.is_error:
+                # Authentication, permission, quota and request errors will not
+                # be fixed by changing models; surface them without a blind retry.
+                raise AIProviderError(_safe_api_error(response, self.api_key))
+            successful_model = model_name
+            break
+
+        if response is None or successful_model is None:
+            summary = "; ".join(failures) or "no model returned a response"
+            raise AIProviderError(
+                "All approved Gemini models failed. " + summary
+                + ". This is a provider availability/connection failure, not proof of a bad API key."
+            )
+        self.last_model = successful_model
 
         try:
             body = response.json()
