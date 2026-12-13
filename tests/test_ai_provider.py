@@ -127,3 +127,42 @@ def test_http_errors_report_status_without_exposing_api_key():
         asyncio.run(run())
     assert "PERMISSION_DENIED" in str(exc.value)
     assert "secret-test-key" not in str(exc.value)
+
+
+
+def test_retries_with_alternate_allowlisted_model_after_503():
+    output = {
+        "suggested_angle": "A fallback model can prepare a sourced angle",
+        "concise_summary": "This response is generated after the primary model is overloaded.",
+        "candidate_claims": [],
+        "missing_information": ["Independent confirmation"],
+        "human_review_required": True,
+    }
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        if len(calls) == 1:
+            return httpx.Response(
+                503,
+                json={"error": {"status": "UNAVAILABLE", "message": "high demand"}},
+                request=request,
+            )
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": json.dumps(output)}]}}]},
+            request=request,
+        )
+
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            provider = GeminiFreeProvider(
+                api_key="test-key", model="gemini-3.8-flash", client=client
+            )
+            return await provider.assist_research(make_request())
+
+    result = asyncio.run(run())
+    assert result.human_review_required is True
+    assert len(calls) == 2
+    assert "gemini-3.8-flash:generateContent" in calls[0]
+    assert "gemini-3.1-flash-lite:generateContent" in calls[1]
