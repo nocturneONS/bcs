@@ -42,7 +42,7 @@ async def build_report(
         timeout_seconds=settings.gemini_request_timeout_seconds,
     )
     with httpx.Client(
-        timeout=httpx.Timeout(10.0, connect=5.0),
+        timeout=httpx.Timeout(20.0, connect=5.0),
         follow_redirects=True,
         headers={
             "User-Agent": USER_AGENT,
