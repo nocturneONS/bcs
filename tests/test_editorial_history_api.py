@@ -45,6 +45,8 @@ def test_ingest_shortlist_persists_proposals_without_approval(monkeypatch):
 
     async def fake_upsert(topics):
         assert topics[0]["suggested_pillar"] == "the_stories"
+        assert topics[0]["source_license"] == "CC BY-SA 4.0"
+        assert topics[0]["attribution_required"] is True
         return saved
 
     monkeypatch.setattr(main, "upsert_shortlist", fake_upsert)
@@ -54,8 +56,11 @@ def test_ingest_shortlist_persists_proposals_without_approval(monkeypatch):
         token="history-admin",
         json={"selected_topics": [{
             "title": "A sufficiently long tennis headline",
-            "source_url": "https://www.atptour.com/en/news/example",
+            "source_url": "https://en.wikipedia.org/wiki/Tennis",
             "suggested_pillar": "the_stories",
+            "source_license": "CC BY-SA 4.0",
+            "source_license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+            "attribution_required": True,
         }]},
     )
 
