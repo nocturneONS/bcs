@@ -77,22 +77,48 @@ def _aggregate(player_name: str, matches: list[tuple[NormalizedMatch, str]]) -> 
     available: dict[str, int] = defaultdict(int)
     durations = []
 
+    # Keep ratio numerators and denominators paired within the same match.
+    # This prevents sparse feeds from combining unrelated subsets of matches.
+    first_serve_in_attempts = first_serve_in_points = 0.0
+    first_serve_won_points = first_serve_won_attempts = 0.0
+    second_serve_won_points = second_serve_attempts = 0.0
+    break_points_saved = break_points_faced = 0.0
+
     for match, side in played:
         stats = _player_stats(match, side)
-        for key in (
-            "aces", "double_faults", "service_points_played", "first_serves_in",
-            "first_serve_points_won", "second_serve_points_won",
-            "service_points_won", "break_points_saved", "break_points_faced",
-        ):
+        for key in ("aces", "double_faults"):
             if key in stats:
                 totals[key] += stats[key]
                 available[key] += 1
+
+        service_points = stats.get("service_points_played")
+        first_in = stats.get("first_serves_in")
+        first_won = stats.get("first_serve_points_won")
+        second_won = stats.get("second_serve_points_won")
+        if service_points is not None and first_in is not None and service_points >= first_in:
+            first_serve_in_attempts += first_in
+            first_serve_in_points += service_points
+            available["first_serve_in_pct"] += 1
+            second_attempts = service_points - first_in
+            if second_won is not None:
+                second_serve_won_points += second_won
+                second_serve_attempts += second_attempts
+                available["second_serve_points_won_pct"] += 1
+        if first_in is not None and first_won is not None:
+            first_serve_won_points += first_won
+            first_serve_won_attempts += first_in
+            available["first_serve_points_won_pct"] += 1
+
+        saved = stats.get("break_points_saved")
+        faced = stats.get("break_points_faced")
+        if saved is not None and faced is not None:
+            break_points_saved += saved
+            break_points_faced += faced
+            available["break_points_saved_pct"] += 1
+
         if match.duration_minutes is not None:
             durations.append(match.duration_minutes)
 
-    first_attempts = totals.get("first_serves_in", 0.0)
-    service_points = totals.get("service_points_played", 0.0)
-    second_attempts = service_points - first_attempts
     return {
         "matches": len(played),
         "wins": wins,
@@ -101,20 +127,18 @@ def _aggregate(player_name: str, matches: list[tuple[NormalizedMatch, str]]) -> 
         "aces": int(totals["aces"]) if available["aces"] else None,
         "aces_matches_covered": available["aces"],
         "double_faults": int(totals["double_faults"]) if available["double_faults"] else None,
+        "double_faults_matches_covered": available["double_faults"],
         "average_duration_minutes": round(sum(durations) / len(durations), 1) if durations else None,
-        "first_serve_in_pct": _ratio(first_attempts, service_points),
+        "first_serve_in_pct": _ratio(first_serve_in_attempts, first_serve_in_points),
         "first_serve_points_won_pct": _ratio(
-            totals.get("first_serve_points_won", 0.0), first_attempts
+            first_serve_won_points, first_serve_won_attempts
         ),
         "second_serve_points_won_pct": _ratio(
-            totals.get("second_serve_points_won", 0.0), second_attempts
+            second_serve_won_points, second_serve_attempts
         ),
-        "break_points_saved_pct": _ratio(
-            totals.get("break_points_saved", 0.0), totals.get("break_points_faced", 0.0)
-        ),
+        "break_points_saved_pct": _ratio(break_points_saved, break_points_faced),
         "stat_coverage": dict(sorted(available.items())),
     }
-
 
 def build_player_archive_research(
     matches: list[NormalizedMatch],
