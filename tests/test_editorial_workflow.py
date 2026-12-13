@@ -77,3 +77,13 @@ def test_workflow_rejects_editor_facts_with_unknown_source_ids():
 
     with pytest.raises(ValidationError, match="unknown source IDs"):
         EditorialWorkflowRequest.model_validate(payload)
+
+
+def test_ai_status_reports_configuration_without_provider_instance():
+    from app.main import editorial_ai_status
+
+    status = asyncio.run(editorial_ai_status())
+
+    assert status["provider"] == "google_gemini"
+    assert status["model"]
+    assert "api_key_configured" in status
