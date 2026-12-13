@@ -119,10 +119,10 @@ def make_uploads_private(
     youtube_service: Any,
     uploads: list[YouTubeUpload],
 ) -> list[dict[str, str]]:
-    """Set only non-private uploads to private and preserve other writable status fields."""
+    """Set only public/unlisted uploads private and preserve other writable status fields."""
     changed: list[dict[str, str]] = []
     for upload in uploads:
-        if upload.privacy_status == "private":
+        if upload.privacy_status not in {"public", "unlisted"}:
             continue
         status_body = {
             "privacyStatus": "private",
