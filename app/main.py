@@ -1,4 +1,5 @@
 import hmac
+from contextlib import asynccontextmanager
 from uuid import UUID
 
 import asyncpg
@@ -15,6 +16,7 @@ from fastapi import FastAPI, Header, HTTPException, Query
 
 from editorial.history_api import EditorialDecisionRequest, EditorialShortlistIngestRequest
 from editorial.history_store import (
+    close_history_pool,
     list_decisions,
     list_topic_history,
     list_topics,
@@ -25,7 +27,13 @@ from editorial.history_store import (
 from app.settings import settings
 from archive_connector.client import load_sync_manifest
 
-app = FastAPI(title=settings.app_name, version="0.5.0")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    await close_history_pool()
+
+
+app = FastAPI(title=settings.app_name, version="0.5.0", lifespan=lifespan)
 
 
 @app.get("/health")
