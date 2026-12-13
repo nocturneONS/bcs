@@ -18,6 +18,7 @@ from editorial.ai_provider import (
     ResearchSourceInput,
 )
 from editorial.evergreen_discovery import (
+    EVERGREEN_SEEDS,
     WIKIPEDIA_LICENSE,
     WIKIPEDIA_LICENSE_URL,
     WIKIPEDIA_USER_AGENT,
@@ -53,6 +54,11 @@ async def build_report(
         },
     ) as client:
         resolved = discover_evergreen_sources(client, limit=limit)
+        if not resolved:
+            raise RuntimeError(
+                "No Wikipedia research pages were resolved. Check network access or retry later."
+            )
+        seed_by_id = {seed.id: seed for seed, _ in resolved}
         for seed, evidence in resolved:
             item: dict[str, object] = {
                 "lead": {
@@ -62,6 +68,7 @@ async def build_report(
                     "url": evidence.url,
                     "published_at": None,
                 },
+                "evidence_excerpt": evidence.extract,
                 "research_source": {
                     "page_title": evidence.page_title,
                     "license": WIKIPEDIA_LICENSE,
@@ -110,6 +117,12 @@ async def build_report(
             items.append(item)
 
     ranked = rank_and_deduplicate(items)
+    for topic in ranked:
+        seed_id = str((topic.get("lead") or {}).get("id") or "")
+        seed = seed_by_id.get(seed_id)
+        if seed:
+            topic["preferred_pillar"] = seed.pillar
+
     triage_by_id = {
         str((topic.get("lead") or {}).get("id")): topic["triage"]
         for topic in ranked
@@ -122,14 +135,6 @@ async def build_report(
             "recommended_action": "hold_for_later",
             "score_is_heuristic": True,
         }
-
-    # Keep the curated pillar as the first choice; the selection helper validates
-    # and preserves it while still generating a research-led angle and hook.
-    for topic in ranked:
-        seed_id = str((topic.get("lead") or {}).get("id") or "")
-        seed = next((entry for entry, _ in discover_seed_index if entry.id == seed_id), None)
-        if seed:
-            topic["preferred_pillar"] = seed.pillar
 
     shortlist = build_editorial_shortlist(
         ranked,
@@ -162,9 +167,6 @@ async def build_report(
     }
 
 
-discover_seed_index = []
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--limit", type=int, default=12)
@@ -172,8 +174,8 @@ def main() -> int:
     parser.add_argument("--api-history", action="store_true")
     parser.add_argument("--output", type=Path, default=Path(".cache/evergreen-tennis-research.json"))
     args = parser.parse_args()
-    if not 1 <= args.limit <= 12:
-        parser.error("--limit must be between 1 and 12")
+    if not 1 <= args.limit <= len(EVERGREEN_SEEDS):
+        parser.error(f"--limit must be between 1 and {len(EVERGREEN_SEEDS)}")
     if not 1 <= args.selection_limit <= 20:
         parser.error("--selection-limit must be between 1 and 20")
 
@@ -197,10 +199,6 @@ def main() -> int:
             parser.exit(2, f"Could not load editorial history from BCS API: {exc}\n")
 
     try:
-        # Keep the seed index local to the same curated bank used by discovery.
-        from editorial.evergreen_discovery import EVERGREEN_SEEDS
-        global discover_seed_index
-        discover_seed_index = [(seed, None) for seed in EVERGREEN_SEEDS]
         report = asyncio.run(
             build_report(args.limit, selection_limit=args.selection_limit, history=history)
         )
