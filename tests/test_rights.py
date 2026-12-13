@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -26,7 +26,7 @@ def test_expired_permission_is_blocked() -> None:
     rights = AssetRights(
         "permission_granted",
         ("youtube_shorts",),
-        valid_until=datetime.now(timezone.utc) - timedelta(days=1),
+        valid_until=datetime.now(UTC) - timedelta(days=1),
     )
     with pytest.raises(RightsNotClearedError):
         assert_asset_publishable(rights, "youtube_shorts")
