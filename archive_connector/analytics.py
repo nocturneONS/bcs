@@ -186,8 +186,11 @@ def _profile_metrics(aggregate: dict) -> dict[str, float]:
             metrics[label] = round(totals[stat] / count, 2)
 
     def ratio(label: str, numerator: str, denominator: str) -> None:
-        top, bottom = totals.get(numerator, 0.0), totals.get(denominator, 0.0)
-        if bottom > 0:
+        # A missing numerator is not the same as a measured value of zero.
+        # This matters for legacy archives that contain service games played
+        # but do not expose service games won.
+        top, bottom = totals.get(numerator), totals.get(denominator)
+        if top is not None and bottom is not None and bottom > 0:
             metrics[label] = round(top / bottom * 100, 2)
 
     ratio("first_serve_in_pct", "first_serves_in", "service_points_played")
