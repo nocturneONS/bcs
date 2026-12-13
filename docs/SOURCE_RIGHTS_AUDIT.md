@@ -4,11 +4,11 @@ Reviewed: 2026-12-13. This is an engineering provenance register, not a legal op
 
 ## Findings from the inspected PREDYKTOR files
 
-The current normalized ATP export data/archives/atp-2026.csv contains 258 rows at the inspected repository revision: 136 tagged TNS, 83 tagged TDI, 2 tagged ATP and 37 with no provider value. Its tour field contains 230 Challenger, 17 ATP and 11 Unknown rows. The normalized WTA export data/archives/wta-2026.csv contains 8 WTA 125 rows and all 8 have a blank source_provider value.
+The normalized ATP export data/archives/atp-2026.csv contains 258 rows at the inspected repository revision: 136 tagged TNS, 83 tagged TDI, 2 tagged ATP and 37 with no provider value. Its tour field contains 230 Challenger, 17 ATP and 11 Unknown rows. The normalized WTA export data/archives/wta-2026.csv contains 8 WTA 125 rows and all 8 have a blank source_provider value.
 
-The WTA export script scripts/archive_wta_results_api.py targets https://api.wtatennis.com/tennis, so the file-level origin is inferred from the importer, not preserved per row. This is marked provenance_incomplete rather than approved.
+The legacy archive folders contain 60,621 match rows for 2020–2025 across ATP (16,134), WTA (14,557) and Challenger (29,930). Their row schema includes player IDs, age, hand, height, country, ranking, ranking points, seed, entry, match round and 18 serve-stat fields (nine per player). Basic serve-stat completeness is typically around 94–99% across those annual files, with some season/tour variation.
 
-Legacy files under archiwum/ATP, archiwum/WTA, archiwum/Challanger and archiwum/Qualify have no row-level provider field. The connector marks all such rows LEGACY_UNATTRIBUTED. Their original acquisition provenance must be documented before commercial use.
+The legacy CSV files do not contain a per-row source_provider field. They are marked LEGACY_UNATTRIBUTED. Their original acquisition provenance must be documented before commercial use.
 
 ## Provider decisions
 

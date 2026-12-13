@@ -1,22 +1,51 @@
 import csv
+import unicodedata
 from datetime import date, datetime
 from pathlib import Path, PurePosixPath
 
 from archive_connector.client import load_sync_manifest
-from archive_connector.models import NormalizedMatch
-from archive_connector.registry import commercial_provider_approved, load_source_registry, provider_policy
+from archive_connector.models import NormalizedMatch, PlayerMatchSnapshot
+from archive_connector.registry import (
+    commercial_provider_approved,
+    load_source_registry,
+    provider_policy,
+)
 
 
-LEGACY_STAT_MAP = {
-    "w_ace": "aces_winner", "l_ace": "aces_loser",
-    "w_df": "double_faults_winner", "l_df": "double_faults_loser",
-    "w_svpt": "service_points_played_winner", "l_svpt": "service_points_played_loser",
-    "w_1stIn": "first_serves_in_winner", "l_1stIn": "first_serves_in_loser",
-    "w_1stWon": "first_serve_points_won_winner", "l_1stWon": "first_serve_points_won_loser",
-    "w_2ndWon": "second_serve_points_won_winner", "l_2ndWon": "second_serve_points_won_loser",
-    "w_SvGms": "service_games_played_winner", "l_SvGms": "service_games_played_loser",
-    "w_bpSaved": "break_points_saved_winner", "l_bpSaved": "break_points_saved_loser",
-    "w_bpFaced": "break_points_faced_winner", "l_bpFaced": "break_points_faced_loser",
+LEGACY_STAT_FIELDS = {
+    "ace": "aces",
+    "df": "double_faults",
+    "svpt": "service_points_played",
+    "1stIn": "first_serves_in",
+    "1stWon": "first_serve_points_won",
+    "2ndWon": "second_serve_points_won",
+    "SvGms": "service_games_played",
+    "bpSaved": "break_points_saved",
+    "bpFaced": "break_points_faced",
+}
+NORMALIZED_STAT_ALIASES = {
+    "aces": ("aces", "shot_stats_aces", "acesss"),
+    "double_faults": ("double_faults", "dblflt", "advanced_serve_stats_double_faults"),
+    "service_points_played": ("service_points_played", "totservplayed"),
+    "first_serves_in": (
+        "first_serves_in",
+        "ptsplayed1stserv",
+        "advanced_serve_stats_first_serve_played",
+    ),
+    "first_serve_points_won": (
+        "first_serve_points_won",
+        "ptswon1stserv",
+        "advanced_serve_stats_first_serve_won",
+    ),
+    "break_points_saved": (
+        "break_points_saved",
+        "advanced_break_point_stats_break_points_saved",
+    ),
+    "break_points_faced": (
+        "break_points_faced",
+        "advanced_break_point_stats_break_points_faced",
+    ),
+    "service_points_won": ("total_service_points_won", "ptstotwonserv"),
 }
 
 
@@ -33,6 +62,11 @@ def _number(value: object) -> float | None:
 def _optional_int(value: object) -> int | None:
     number = _number(value)
     return int(number) if number is not None and number.is_integer() else None
+
+
+def _optional_text(value: object) -> str | None:
+    raw = str(value or "").strip()
+    return raw or None
 
 
 def _parse_date(value: object, *, legacy: bool) -> date | None:
@@ -54,6 +88,98 @@ def _provider_for(path: str, raw_provider: object) -> str:
     return "UNKNOWN"
 
 
+def _add_derived_stats(stats: dict[str, float]) -> dict[str, float]:
+    result = dict(stats)
+
+    def ratio(key: str, numerator: str, denominator: str) -> None:
+        top, bottom = result.get(numerator), result.get(denominator)
+        if top is not None and bottom is not None and bottom > 0:
+            result[key] = round(top / bottom * 100, 2)
+
+    ratio("first_serve_in_pct", "first_serves_in", "service_points_played")
+    ratio("first_serve_points_won_pct", "first_serve_points_won", "first_serves_in")
+    if "service_points_played" in result and "first_serves_in" in result:
+        second_serve_attempts = result["service_points_played"] - result["first_serves_in"]
+        if second_serve_attempts > 0 and "second_serve_points_won" in result:
+            result["second_serve_points_won_pct"] = round(
+                result["second_serve_points_won"] / second_serve_attempts * 100, 2
+            )
+        if "first_serve_points_won" in result and "second_serve_points_won" in result:
+            result["service_points_won_pct"] = round(
+                (result["first_serve_points_won"] + result["second_serve_points_won"])
+                / result["service_points_played"] * 100,
+                2,
+            ) if result["service_points_played"] > 0 else 0.0
+    ratio("break_points_saved_pct", "break_points_saved", "break_points_faced")
+    if "aces" in result and result.get("service_games_played", 0) > 0:
+        result["aces_per_service_game"] = round(
+            result["aces"] / result["service_games_played"], 3
+        )
+    if "double_faults" in result and result.get("service_games_played", 0) > 0:
+        result["double_faults_per_service_game"] = round(
+            result["double_faults"] / result["service_games_played"], 3
+        )
+    return result
+
+
+def _legacy_stats(row: dict[str, str], side: str) -> dict[str, float]:
+    stats: dict[str, float] = {}
+    prefix = "w" if side == "winner" else "l"
+    for raw_metric, canonical in LEGACY_STAT_FIELDS.items():
+        value = _number(row.get(f"{prefix}_{raw_metric}"))
+        if value is not None:
+            stats[canonical] = value
+    return _add_derived_stats(stats)
+
+
+def _normalized_stats(row: dict[str, str], suffix: str) -> dict[str, float]:
+    raw_stats: dict[str, float] = {}
+    suffix_token = f"_{suffix}"
+    for key, value in row.items():
+        if key.startswith("stat_") and key.endswith(suffix_token):
+            number = _number(value)
+            if number is not None:
+                raw_stats[key[5 : -len(suffix_token)]] = number
+    for canonical, aliases in NORMALIZED_STAT_ALIASES.items():
+        for alias in aliases:
+            if alias in raw_stats:
+                raw_stats[canonical] = raw_stats[alias]
+                break
+    return _add_derived_stats(raw_stats)
+
+
+def _legacy_player(
+    row: dict[str, str],
+    side: str,
+    stats: dict[str, float],
+) -> PlayerMatchSnapshot:
+    return PlayerMatchSnapshot(
+        archive_player_id=_optional_text(row.get(f"{side}_id")),
+        name=str(row.get(f"{side}_name") or "").strip(),
+        country_code=_optional_text(row.get(f"{side}_ioc")),
+        handedness=_optional_text(row.get(f"{side}_hand")),
+        height_cm=_number(row.get(f"{side}_ht")),
+        age_at_match=_number(row.get(f"{side}_age")),
+        ranking=_optional_int(row.get(f"{side}_rank")),
+        ranking_points=_number(row.get(f"{side}_rank_points")),
+        seed=_optional_text(row.get(f"{side}_seed")),
+        entry=_optional_text(row.get(f"{side}_entry")),
+        stats=stats,
+    )
+
+
+def _normalized_player(
+    row: dict[str, str],
+    side: str,
+    name: str,
+    stats: dict[str, float],
+) -> PlayerMatchSnapshot:
+    return PlayerMatchSnapshot(
+        name=name,
+        stats=stats,
+    )
+
+
 def _normalise_row(
     row: dict[str, str],
     *,
@@ -64,10 +190,14 @@ def _normalise_row(
     registry: dict,
 ) -> NormalizedMatch | None:
     legacy = path.startswith("archiwum/")
-    match_date = _parse_date(row.get("tourney_date") if legacy else row.get("match_date"), legacy=legacy)
+    match_date = _parse_date(
+        row.get("tourney_date") if legacy else row.get("match_date"),
+        legacy=legacy,
+    )
     if match_date is None:
         return None
 
+    match_metadata: dict[str, str | int | float | None] = {}
     if legacy:
         player_a = str(row.get("winner_name") or "").strip()
         player_b = str(row.get("loser_name") or "").strip()
@@ -78,22 +208,34 @@ def _normalise_row(
         )
         tournament = str(row.get("tourney_name") or "").strip()
         source_match_id = ":".join(
-            part for part in (str(row.get("tourney_id") or "").strip(),
-                              str(row.get("match_num") or "").strip()) if part
+            part for part in (
+                str(row.get("tourney_id") or "").strip(),
+                str(row.get("match_num") or "").strip(),
+            ) if part
         )
         surface = str(row.get("surface") or "").strip()
         result_type = "regular"
         duration = _number(row.get("minutes"))
         sets_a = sets_b = None
-        stats: dict[str, float] = {}
-        for raw_key, target_key in LEGACY_STAT_MAP.items():
-            number = _number(row.get(raw_key))
-            if number is not None:
-                stats[target_key] = number
-        for key in ("winner_rank", "loser_rank", "winner_rank_points", "loser_rank_points"):
-            number = _number(row.get(key))
-            if number is not None:
-                stats[key] = number
+        player_a_stats = _legacy_stats(row, "winner")
+        player_b_stats = _legacy_stats(row, "loser")
+        player_a_data = _legacy_player(row, "winner", player_a_stats)
+        player_b_data = _legacy_player(row, "loser", player_b_stats)
+        stats = {
+            f"{metric}_winner": value for metric, value in player_a_stats.items()
+        }
+        stats.update({
+            f"{metric}_loser": value for metric, value in player_b_stats.items()
+        })
+        match_metadata = {
+            "tourney_id": _optional_text(row.get("tourney_id")),
+            "match_num": _optional_int(row.get("match_num")),
+            "draw_size": _optional_int(row.get("draw_size")),
+            "tournament_level": _optional_text(row.get("tourney_level")),
+            "indoor": _optional_text(row.get("indoor")),
+            "best_of": _optional_int(row.get("best_of")),
+            "round": _optional_text(row.get("round")),
+        }
     else:
         player_a = str(row.get("player_a") or "").strip()
         player_b = str(row.get("player_b") or "").strip()
@@ -106,12 +248,22 @@ def _normalise_row(
         duration = _number(row.get("duration"))
         sets_a = _optional_int(row.get("sets_a"))
         sets_b = _optional_int(row.get("sets_b"))
+        player_a_stats = _normalized_stats(row, "a")
+        player_b_stats = _normalized_stats(row, "b")
+        player_a_data = _normalized_player(row, "a", player_a, player_a_stats)
+        player_b_data = _normalized_player(row, "b", player_b, player_b_stats)
         stats = {}
         for key, value in row.items():
             if key.startswith("stat_"):
                 number = _number(value)
                 if number is not None:
                     stats[key] = number
+        match_metadata = {
+            "source_event_id": _optional_text(row.get("source_event_id")),
+            "source_event_year": _optional_int(row.get("source_event_year")),
+            "stats_basic_complete": _optional_int(row.get("stats_basic_complete")),
+            "stats_advanced_complete": _optional_int(row.get("stats_advanced_complete")),
+        }
 
     if not player_a or not player_b or not winner:
         return None
@@ -127,12 +279,17 @@ def _normalise_row(
         surface=surface,
         player_a=player_a,
         player_b=player_b,
+        player_a_data=player_a_data,
+        player_b_data=player_b_data,
         winner=winner,
         score=str(row.get("score") or "").strip(),
         sets_a=sets_a,
         sets_b=sets_b,
         result_type=result_type,
         duration_minutes=duration,
+        match_metadata=match_metadata,
+        player_a_stats=player_a_stats,
+        player_b_stats=player_b_stats,
         stats=stats,
         source_provider=source_provider,
         source_rights_status=str(policy.get("rights_status") or "unknown"),
@@ -153,7 +310,7 @@ def load_cached_matches(
     commercial_only: bool = False,
     registry_path: str | Path | None = None,
 ) -> list[NormalizedMatch]:
-    """Read normalized match facts from cache; betting odds and MTO are never exposed."""
+    """Read match facts from cache; betting odds and MTO fields are never exposed."""
     root = Path(cache_dir).expanduser().resolve()
     manifest = load_sync_manifest(root)
     if manifest is None:

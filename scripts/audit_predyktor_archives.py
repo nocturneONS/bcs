@@ -19,6 +19,8 @@ def main() -> None:
         raise SystemExit("No archive cache found. Run scripts/sync_predyktor_archives.py first.")
     matches = load_cached_matches(args.cache_dir)
     providers = Counter(match.source_provider for match in matches)
+    tours = Counter(match.tour for match in matches)
+    seasons = Counter(str(match.match_date.year) for match in matches)
     registry = load_source_registry()
     summary = {
         "repository": manifest.repository,
@@ -26,6 +28,8 @@ def main() -> None:
         "synced_at": manifest.synced_at,
         "archive_files": len(manifest.files),
         "indexed_matches": len(matches),
+        "matches_by_tour": dict(sorted(tours.items())),
+        "matches_by_season": dict(sorted(seasons.items())),
         "commercially_eligible_matches": sum(
             match.commercial_publication_allowed for match in matches
         ),

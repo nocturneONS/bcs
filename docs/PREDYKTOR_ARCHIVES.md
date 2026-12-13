@@ -1,42 +1,47 @@
 # PREDYKTOR archive connector
 
-BCS reads PREDYKTOR's existing annual CSV archives through a read-only GitHub connector. It does not connect to PREDYKTOR's Neon database, does not copy bookmaker odds or MTO flags into the BCS match model, and does not write to the source repository.
+BCS reads PREDYKTOR's annual CSV archives through a read-only GitHub connector. It does not connect to PREDYKTOR NeonDB, does not copy bookmaker odds or MTO flags into the BCS match model, and does not write to the source repository.
 
-## Included archive families
+## Included archive seasons
 
-- Normalized annual exports: data/archives/atp-YYYY.csv and data/archives/wta-YYYY.csv.
-- Legacy annual archives: archiwum/ATP/YYYY.csv, archiwum/WTA/YYYY.csv, archiwum/Challanger/YYYY.csv and archiwum/Qualify/YYYY.csv.
+The connector discovers every supported annual CSV file in the exact archive folders:
 
-Only those exact folders and annual filename patterns are synchronized. The connector resolves the requested ref to a commit SHA first, downloads files from that immutable SHA, records SHA-256 per file and writes a local manifest. This makes each research run reproducible even while the PREDYKTOR main branch continues to update.
+- Legacy ATP: archiwum/ATP/YYYY.csv.
+- Legacy WTA: archiwum/WTA/YYYY.csv.
+- Legacy Challenger: archiwum/Challanger/YYYY.csv.
+- Legacy Qualifying: archiwum/Qualify/YYYY.csv.
+- New normalized annual exports: data/archives/atp-YYYY.csv and data/archives/wta-YYYY.csv.
+
+The current legacy repository contains 2020–2026 ATP, WTA and Challenger seasons. The 2020–2025 folders contain 60,621 match rows: 16,134 ATP, 14,557 WTA and 29,930 Challenger. Qualifying is included whenever an annual file exists. This connector does not hard-code the 2020–2025 window; future annual files that follow the naming convention are automatically discovered.
+
+## Synchronization and reproducibility
+
+The connector resolves the requested ref to an immutable commit SHA before downloading. Every cached file gets a SHA-256 checksum and a manifest entry with row counts, date range, tour distribution, provider counts, duplicate checks and per-stat-column coverage. This makes each research run reproducible while the PREDYKTOR main branch continues to update.
+
+Only the exact approved archive folders and annual filename patterns are synchronized. Files are cached under .cache/predyktor-archives by default. This is local runtime data, is not committed to BCS, and is not imported into PostgreSQL.
 
 ## Local use
 
-Install the application and run:
-
     python scripts/sync_predyktor_archives.py
     python scripts/audit_predyktor_archives.py
+    python scripts/build_player_archive_profiles.py
 
-Optional overrides:
-
-    python scripts/sync_predyktor_archives.py --ref main --cache-dir .cache/predyktor-archives
-
-The default cache is .cache/predyktor-archives. It is local runtime data, is not committed to this repository and is not imported into PostgreSQL. Re-run the sync command to get the latest PREDYKTOR commit.
+The third command builds one multi-season profile per player using archive IDs when available. It outputs W/L record, last-10 form, surface splits, season records, latest ranking snapshot, age, handedness, height, country, tournament participation, average match duration, aces, double faults and weighted serve/break-point percentages.
 
 ## GitHub Actions
 
-Open Actions → PREDYKTOR archive sync and rights audit → Run workflow. Supply a branch, tag or commit SHA from PREDYKTOR (default: main). The workflow downloads the archives, performs the provenance/rights audit and uploads JSON reports plus the manifest as a 14-day artifact. It is manual-only; no background schedule is configured.
+Open Actions → PREDYKTOR archive sync and rights audit → Run workflow. Supply a branch, tag or commit SHA from PREDYKTOR (default: main). The workflow downloads archives, runs provenance/rights and coverage audits, and uploads JSON reports plus the manifest as a 14-day artifact. It is manual-only; no background schedule is configured.
 
 ## Reader contract
 
-The reader normalizes both schemas into a common match record with date, tour, tournament, players, winner, score, duration, available numeric match statistics and an exact provenance pointer (repository, commit, file and CSV row number). Legacy stats retain winner/loser orientation; newer stat_* columns retain their source participant labels. Odds and MTO fields are intentionally excluded.
+Both old winner/loser CSVs and newer participant A/B exports are normalized into a common match model. Each participant carries archive ID (when available), country code, handedness, height, age, ranking, ranking points, seed, entry and their own statistics. Match metadata includes tournament ID, match number, draw size, tournament level, indoor flag, best-of and round. Old winner/loser columns are mapped to per-player metrics; calculated indicators include first-serve-in %, first-serve-points-won %, second-serve-points-won %, total service-points-won % and break-points-saved %.
+
+The reader excludes betting odds and MTO columns. Exact archive file, row number, source commit and source-provider status are retained for auditability.
+
+The player profile builder merges ATP and Challenger appearances when their player IDs match. It deduplicates obvious duplicate match rows across overlapping archive families. For missing IDs, exact normalized names are used; fuzzy identity matching is not used.
+
+## Rights boundary
 
 The reader supports internal technical research by default. Passing commercial_only=True returns only rows for which both commercial publication and derived-statistics use have been explicitly approved in config/source_registry.json. The current registry approves no provider, so commercial_only=True currently returns zero rows by design.
 
-## Operational boundaries
-
-- The connector is read-only and fetches only public GitHub repository content.
-- It does not use a GitHub token or any PREDYKTOR/Neon secret.
-- It does not run on API requests; synchronization is an explicit CLI or manual workflow operation for now.
-- It does not publish, persist, train models or update PREDYKTOR.
-- CSV hashes and the exact source commit are retained for auditability.
-- The cache is not a legal authorization. Rights must be reviewed separately before any data-derived claim is used in commercial public content.
+The cache and ability to calculate a statistic are not legal authorizations. Unattributed legacy rows and all unreviewed sources remain blocked from commercial public use until their provenance and license terms are documented.

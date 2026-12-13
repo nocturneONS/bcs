@@ -93,6 +93,11 @@ def _parse_csv_summary(path: str, payload: bytes) -> ArchiveFileSummary:
 
         provider_counts: dict[str, int] = {}
         tour_counts: dict[str, int] = {}
+        stat_columns = [
+            column for column in columns
+            if column.startswith(("w_", "l_", "stat_"))
+        ]
+        stat_nonempty = {column: 0 for column in stat_columns}
         seen_matches: set[tuple[str, ...]] = set()
         duplicate_rows = 0
         row_count = 0
@@ -105,6 +110,9 @@ def _parse_csv_summary(path: str, payload: bytes) -> ArchiveFileSummary:
             if None in row:
                 raise ValueError(f"Malformed CSV row at line {reader.line_num}.")
             row_count += 1
+            for column in stat_columns:
+                if str(row.get(column) or "").strip():
+                    stat_nonempty[column] += 1
             if normalized:
                 provider = str(row.get("source_provider") or "").strip().upper()
                 tour = str(row.get("tour") or "Unknown").strip() or "Unknown"
@@ -176,6 +184,10 @@ def _parse_csv_summary(path: str, payload: bytes) -> ArchiveFileSummary:
         duplicate_match_rows=duplicate_rows,
         date_min=min(dates) if dates else None,
         date_max=max(dates) if dates else None,
+        stat_coverage_pct={
+            column: round(count / row_count * 100, 1) if row_count else 0.0
+            for column, count in stat_nonempty.items()
+        },
         columns=columns,
     )
 
@@ -206,10 +218,10 @@ def sync_predyktor_archives(
     repository: str = DEFAULT_REPOSITORY,
     ref: str = DEFAULT_REF,
 ) -> ArchiveSyncManifest:
-    """Download supported annual CSVs from a pinned, public Git commit.
+    """Download all supported annual CSVs from a pinned, public Git commit.
 
-    Nothing is written to PREDYKTOR, NeonDB or the BCS Git repository. Files are
-    cached locally and the manifest records the exact source commit and hashes.
+    This includes ATP, WTA, Challenger and Qualifying legacy seasons. Nothing is
+    written to PREDYKTOR, NeonDB or the BCS Git repository.
     """
     owner, name = _validate_repository(repository)
     if not ref.strip() or len(ref) > 120:
@@ -244,6 +256,7 @@ def sync_predyktor_archives(
         summaries.append(summary)
 
     manifest = ArchiveSyncManifest(
+        manifest_version=2,
         repository=repository,
         requested_ref=ref,
         commit_sha=commit_sha,

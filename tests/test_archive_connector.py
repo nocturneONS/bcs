@@ -2,9 +2,21 @@ import csv
 import json
 from pathlib import Path
 
+from archive_connector.analytics import build_player_profiles
 from archive_connector.client import _parse_csv_summary
 from archive_connector.reader import load_cached_matches
 from archive_connector.registry import commercial_provider_approved, load_source_registry
+
+
+def _write_manifest(tmp_path: Path, relative: str, sha: str = "a" * 40) -> None:
+    (tmp_path / "manifest.json").write_text(json.dumps({
+        "manifest_version": 2, "repository": "nocturneONS/predyktor", "requested_ref": "main",
+        "commit_sha": sha, "synced_at": "2026-12-13T00:00:00+00:00",
+        "files": [{
+            "path": relative, "cache_path": relative, "sha256": "0" * 64,
+            "size_bytes": 100, "row_count": 1, "columns": [],
+        }],
+    }), encoding="utf-8")
 
 
 def test_normalized_archive_summary_counts_missing_provenance() -> None:
@@ -20,6 +32,7 @@ def test_normalized_archive_summary_counts_missing_provenance() -> None:
     assert summary.missing_provider_rows == 1
     assert summary.date_min.isoformat() == "2026-12-01"
     assert summary.date_max.isoformat() == "2026-12-02"
+    assert summary.stat_coverage_pct["stat_aces_a"] == 100.0
 
 
 def test_legacy_archive_summary_recognizes_winner_loser_schema() -> None:
@@ -55,20 +68,14 @@ def test_reader_normalizes_rows_and_excludes_odds_and_mto(tmp_path: Path) -> Non
             "sets_a": "2", "sets_b": "0", "result_type": "regular", "duration": "92",
             "stat_aces_a": "9", "winner_odds": "1.50", "loser_mto": "0",
         })
-    (tmp_path / "manifest.json").write_text(json.dumps({
-        "manifest_version": 1, "repository": "nocturneONS/predyktor", "requested_ref": "main",
-        "commit_sha": "a" * 40, "synced_at": "2026-12-13T00:00:00+00:00",
-        "files": [{
-            "path": relative, "cache_path": relative, "sha256": "0" * 64,
-            "size_bytes": 100, "row_count": 1, "columns": [],
-        }],
-    }), encoding="utf-8")
+    _write_manifest(tmp_path, relative)
 
     matches = load_cached_matches(tmp_path)
     assert len(matches) == 1
     match = matches[0]
     assert match.winner == "Player One"
     assert match.stats == {"stat_aces_a": 9.0}
+    assert match.player_a_stats == {"aces": 9.0}
     assert match.source_provider == "ATP"
     assert match.commercial_publication_allowed is False
     assert match.archive_commit_sha == "a" * 40
@@ -77,27 +84,75 @@ def test_reader_normalizes_rows_and_excludes_odds_and_mto(tmp_path: Path) -> Non
     assert not hasattr(match, "loser_mto")
 
 
-def test_legacy_reader_keeps_winner_loser_stat_orientation(tmp_path: Path) -> None:
-    relative = "archiwum/ATP/2026.csv"
+def test_legacy_reader_preserves_profile_and_serve_statistics(tmp_path: Path) -> None:
+    relative = "archiwum/ATP/2025.csv"
     target = tmp_path / relative
     target.parent.mkdir(parents=True)
     target.write_text(
-        "tourney_id,tourney_name,surface,tourney_date,match_num,winner_name,loser_name,score,w_ace,l_ace\n"
-        "2026-100,Example Open,Hard,20260102,1,Player One,Player Two,6-4 6-4,9,3\n",
+        "tourney_id,tourney_name,surface,draw_size,tourney_level,indoor,tourney_date,match_num,"
+        "winner_id,winner_seed,winner_entry,winner_name,winner_hand,winner_ht,winner_ioc,winner_age,"
+        "winner_rank,winner_rank_points,loser_id,loser_seed,loser_entry,loser_name,loser_hand,"
+        "loser_ht,loser_ioc,loser_age,loser_rank,loser_rank_points,score,best_of,round,minutes,"
+        "w_ace,w_df,w_svpt,w_1stIn,w_1stWon,w_2ndWon,w_SvGms,w_bpSaved,w_bpFaced,"
+        "l_ace,l_df,l_svpt,l_1stIn,l_1stWon,l_2ndWon,l_SvGms,l_bpSaved,l_bpFaced\n"
+        "2025-100,Example Open,Hard,32,A,O,20250102,1,PLAYER1,1,,Player One,R,185,USA,25.5,"
+        "10,3500,PLAYER2,,,Player Two,L,190,ESP,27.5,20,1800,6-4 6-4,3,R32,92,"
+        "8,2,50,30,21,12,10,3,5,4,4,48,28,18,8,9,2,4\n",
         encoding="utf-8",
     )
-    (tmp_path / "manifest.json").write_text(json.dumps({
-        "manifest_version": 1, "repository": "nocturneONS/predyktor", "requested_ref": "main",
-        "commit_sha": "b" * 40, "synced_at": "2026-12-13T00:00:00+00:00",
-        "files": [{"path": relative, "cache_path": relative, "sha256": "0" * 64,
-                   "size_bytes": 100, "row_count": 1, "columns": []}],
-    }), encoding="utf-8")
+    _write_manifest(tmp_path, relative, "b" * 40)
 
     match = load_cached_matches(tmp_path)[0]
     assert match.tour == "ATP"
-    assert match.stats == {"aces_winner": 9.0, "aces_loser": 3.0}
+    assert match.player_a_data.archive_player_id == "PLAYER1"
+    assert match.player_a_data.country_code == "USA"
+    assert match.player_a_data.handedness == "R"
+    assert match.player_a_data.height_cm == 185
+    assert match.player_a_data.ranking == 10
+    assert match.player_a_data.ranking_points == 3500
+    assert match.match_metadata["round"] == "R32"
+    assert match.match_metadata["draw_size"] == 32
+    assert match.player_a_stats["aces"] == 8
+    assert match.player_a_stats["first_serve_in_pct"] == 60.0
+    assert match.player_a_stats["first_serve_points_won_pct"] == 70.0
+    assert match.player_a_stats["second_serve_points_won_pct"] == 60.0
+    assert match.player_a_stats["service_points_won_pct"] == 66.0
+    assert match.player_a_stats["break_points_saved_pct"] == 60.0
+    assert match.player_b_stats["aces"] == 4
     assert match.source_provider == "LEGACY_UNATTRIBUTED"
     assert match.source_rights_status == "provenance_incomplete"
+
+
+def test_player_profiles_aggregate_form_surfaces_and_seasons(tmp_path: Path) -> None:
+    relative = "archiwum/ATP/2025.csv"
+    target = tmp_path / relative
+    target.parent.mkdir(parents=True)
+    target.write_text(
+        "tourney_id,tourney_name,surface,tourney_date,match_num,winner_id,winner_name,winner_rank,"
+        "loser_id,loser_name,loser_rank,score,minutes,w_ace,w_df,w_svpt,w_1stIn,w_1stWon,"
+        "w_2ndWon,w_SvGms,w_bpSaved,w_bpFaced,l_ace,l_df,l_svpt,l_1stIn,l_1stWon,"
+        "l_2ndWon,l_SvGms,l_bpSaved,l_bpFaced\n"
+        "2025-100,First Open,Hard,20250102,1,P1,Player One,10,P2,Player Two,20,6-4 6-4,90,"
+        "8,2,50,30,21,12,10,3,5,4,4,48,28,18,8,9,2,4\n"
+        "2025-101,Second Open,Clay,20250202,2,P2,Player Two,18,P1,Player One,12,4-6 6-3 6-4,120,"
+        "5,3,60,35,22,12,12,4,7,7,5,62,38,25,10,11,3,6\n",
+        encoding="utf-8",
+    )
+    _write_manifest(tmp_path, relative)
+    profiles = build_player_profiles(load_cached_matches(tmp_path))
+    player_one = next(profile for profile in profiles if profile.archive_player_id == "P1")
+
+    assert player_one.match_count == 2
+    assert player_one.wins == 1
+    assert player_one.losses == 1
+    assert player_one.win_percentage == 50.0
+    assert player_one.surface_records["Hard"]["wins"] == 1
+    assert player_one.surface_records["Clay"]["losses"] == 1
+    assert set(player_one.season_records) == {"2025"}
+    assert player_one.metrics["aces_per_match"] == 7.5
+    assert player_one.latest_ranking == 12
+    assert player_one.form_last_10 == ["L", "W"]
+    assert player_one.commercial_publication_allowed is False
 
 
 def test_registry_blocks_every_unreviewed_provider() -> None:
