@@ -1,0 +1,133 @@
+#!/usr/bin/env python3
+"""Discover official ATP/WTA stories, prepare excerpts and request Gemini research notes."""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import time
+from dataclasses import asdict
+from pathlib import Path
+
+import httpx
+
+from app.settings import settings
+from editorial.ai_provider import (
+    AIProviderError,
+    GeminiFreeProvider,
+    ResearchAssistRequest,
+    ResearchSourceInput,
+)
+from editorial.news_discovery import discover_official_tennis_news
+from editorial.news_research import fetch_official_article_excerpt
+
+
+async def build_research_report(max_leads: int) -> dict[str, object]:
+    if not settings.ai_enabled:
+        raise RuntimeError("AI is disabled. Set AI_ENABLED=true for this internal research run.")
+    if not settings.gemini_api_key:
+        raise RuntimeError("GEMINI_API_KEY is not configured.")
+    if not settings.ai_research_admin_token:
+        raise RuntimeError("AI_RESEARCH_ADMIN_TOKEN is not configured.")
+
+    leads = discover_official_tennis_news(limit_per_provider=max_leads)
+    provider = GeminiFreeProvider(
+        api_key=settings.gemini_api_key,
+        model=settings.gemini_model,
+        timeout_seconds=settings.gemini_request_timeout_seconds,
+    )
+    items: list[dict[str, object]] = []
+
+    with httpx.Client(
+        timeout=20.0,
+        follow_redirects=True,
+        headers={
+            "User-Agent": "BetterCourtSide-NewsResearch/0.1 (+metadata-only)",
+            "Accept": "text/html,application/xhtml+xml",
+        },
+    ) as client:
+        for index, lead in enumerate(leads[:max_leads]):
+            item: dict[str, object] = {"lead": asdict(lead)}
+            try:
+                excerpt = fetch_official_article_excerpt(lead, client=client)
+                request = ResearchAssistRequest(
+                    topic=lead.title,
+                    sources=[
+                        ResearchSourceInput(
+                            id=lead.id,
+                            title=lead.title,
+                            publisher=lead.publisher,
+                            url=lead.url,
+                            excerpt=excerpt,
+                        )
+                    ],
+                )
+                research = await provider.assist_research(request)
+                item.update(
+                    {
+                        "evidence_excerpt": excerpt,
+                        "research": research.model_dump(mode="json"),
+                        "model": provider.last_model or settings.gemini_model,
+                        "status": "needs_human_review",
+                        "fact_check_status": "pending_human_fact_check",
+                        "research_claims_are_facts": False,
+                    }
+                )
+            except (ValueError, httpx.HTTPError, AIProviderError) as exc:
+                item.update(
+                    {
+                        "status": "research_unavailable",
+                        "error_type": type(exc).__name__,
+                        "error": str(exc)[:400],
+                    }
+                )
+            items.append(item)
+            # Avoid burst-fetching the tour sites and avoid burst-calling Gemini.
+            if index < min(len(leads), max_leads) - 1:
+                time.sleep(0.5)
+
+    return {
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "workflow": "official_news_discovery_to_gemini_research",
+        "items": items,
+        "publishing_enabled": settings.publishing_enabled,
+        "human_review_required": True,
+        "claims_are_verified_facts": False,
+        "note": (
+            "Research suggestions only. Verify each claim independently and add "
+            "editor-approved facts before generating a script. No draft is queued or published."
+        ),
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--max-leads", type=int, default=10)
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path(".cache/tennis-news-research.json"),
+    )
+    args = parser.parse_args()
+    if not 1 <= args.max_leads <= 20:
+        parser.error("--max-leads must be between 1 and 20")
+
+    try:
+        report = asyncio.run(build_research_report(args.max_leads))
+    except (RuntimeError, ValueError, httpx.HTTPError) as exc:
+        parser.exit(2, f"Research run not started: {exc}\n")
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(
+        json.dumps(report, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    successful = sum(item.get("status") == "needs_human_review" for item in report["items"])
+    print(f"Prepared {successful}/{len(report['items'])} Gemini research packs.")
+    print(f"Report: {args.output}")
+    print("All claims remain unverified; no draft was queued or published.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
