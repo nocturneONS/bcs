@@ -6,11 +6,11 @@ from editorial.topic_triage import rank_and_deduplicate, score_research_item
 NOW = datetime(2026, 12, 13, 12, tzinfo=UTC)
 
 
-def item(title, *, url=None, published_at="2026-12-13T10:00:00Z", status="needs_human_review"):
+def item(title, *, publisher="ATP Tour", url=None, published_at="2026-12-13T10:00:00Z", status="needs_human_review"):
     return {
         "lead": {
             "id": title.lower().replace(" ", "-"),
-            "publisher": "ATP Tour",
+            "publisher": publisher,
             "title": title,
             "url": url or f"https://www.atptour.com/en/news/{title.lower().replace(' ', '-')}",
             "published_at": published_at,
@@ -63,6 +63,7 @@ def test_groups_duplicate_headlines_and_keeps_distinct_stories():
     )
     duplicate = item(
         "Alcaraz completes historic comeback to win final",
+        publisher="WTA",
         url="https://www.wtatennis.com/news/alcaraz-comeback",
     )
     distinct = item(
@@ -76,7 +77,7 @@ def test_groups_duplicate_headlines_and_keeps_distinct_stories():
     cluster = next(entry for entry in ranked if entry["lead"]["title"].startswith("Alcaraz"))
     assert cluster["duplicate_count"] == 2
     assert cluster["triage"]["recommended_action"] == "review_duplicate_cluster"
-    assert cluster["related_leads"][0]["publisher"] == "ATP Tour"
+    assert cluster["related_leads"][0]["publisher"] == "WTA"
     assert all(entry["triage"]["score"] >= 0 for entry in ranked)
 
 
