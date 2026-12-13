@@ -2,18 +2,17 @@
 
 ## Primary research sources
 
-The evergreen research runner now discovers tennis articles from the six requested publishers:
+The evergreen research runner now discovers tennis articles from the five requested publishers:
 
 - BBC Sport — tennis RSS feed;
 - ESPN Tennis — tennis RSS feed;
 - The Guardian — tennis RSS feed;
-- US Open — official news index;
 - Wimbledon — official news index;
 - Roland-Garros — official news index.
 
-The runner does not use Wikipedia as its discovery source. RSS feeds are used for BBC, ESPN and The Guardian. For the three Grand Slam organizers, it reads the official news index, follows only article links on the publisher's own HTTPS host, and extracts a short description when available.
+The runner does not use Wikipedia as its discovery source. RSS feeds are used for BBC, ESPN and The Guardian. For the two Grand Slam organizers, it reads the official news index, follows only article links on the publisher's own HTTPS host, and extracts a short description when available.
 
-Each source is isolated: a timeout, malformed feed or HTTP error at one publisher is recorded and does not stop the other five. Network timeouts are bounded; the runner prints progress while checking publishers and while Gemini processes each article. Gemini requests run with a small concurrency limit rather than one-by-one.
+Each source is isolated: a timeout, malformed feed or HTTP error at one publisher is recorded and does not stop the other four. Network timeouts are bounded; the runner prints progress while checking publishers and while Gemini processes each article. Gemini requests run with a small concurrency limit rather than one-by-one.
 
 ## What the pipeline does
 
