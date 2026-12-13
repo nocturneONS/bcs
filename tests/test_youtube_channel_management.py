@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from platforms.youtube.channel_management import (
     YouTubeUpload,
     list_channel_uploads,
