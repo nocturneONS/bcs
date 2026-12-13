@@ -94,6 +94,7 @@ CREATE TABLE IF NOT EXISTS platform_metrics (
     captured_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     views BIGINT,
     engaged_views BIGINT,
+    unique_viewers BIGINT,
     reach BIGINT,
     likes BIGINT,
     comments BIGINT,
