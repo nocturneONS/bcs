@@ -155,6 +155,11 @@ def main() -> int:
     parser.add_argument("--max-leads", type=int, default=10)
     parser.add_argument("--selection-limit", type=int, default=5)
     parser.add_argument(
+        "--api-history",
+        action="store_true",
+        help="Load previously selected/published topics from the authenticated BCS API.",
+    )
+    parser.add_argument(
         "--history",
         type=Path,
         default=None,
@@ -180,6 +185,24 @@ def main() -> int:
         if not isinstance(loaded, list) or any(not isinstance(row, dict) for row in loaded):
             parser.error("--history must contain a JSON array of objects.")
         history = loaded
+
+    if args.api_history:
+        if not settings.ai_research_admin_token:
+            parser.error("--api-history requires AI_RESEARCH_ADMIN_TOKEN in the local environment.")
+        try:
+            response = httpx.get(
+                f"{settings.editorial_api_base_url.rstrip('/')}/api/v1/editorial/topics/history",
+                headers={"Authorization": f"Bearer {settings.ai_research_admin_token}"},
+                timeout=20.0,
+            )
+            response.raise_for_status()
+            api_history = response.json().get("history", [])
+            if not isinstance(api_history, list):
+                parser.error("Editorial API returned an invalid history payload.")
+            history.extend(row for row in api_history if isinstance(row, dict))
+            print(f"Loaded {len(api_history)} previously selected/published topics from BCS API.")
+        except (httpx.HTTPError, ValueError) as exc:
+            parser.exit(2, f"Could not load editorial history from BCS API: {exc}\\n")
 
     try:
         report = asyncio.run(
