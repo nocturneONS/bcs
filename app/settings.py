@@ -28,6 +28,7 @@ class Settings(BaseSettings):
     # AI is opt-in. The provider accepts only free-tier Gemini Flash model IDs.
     ai_enabled: bool = False
     gemini_api_key: str = ""
+    ai_research_admin_token: str = ""
     gemini_model: str = "gemini-3.8-flash"
     gemini_request_timeout_seconds: float = 45.0
 
