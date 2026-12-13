@@ -40,7 +40,7 @@ def test_discovery_excerpt_and_gemini_are_connected_without_fact_promotion(monke
                 candidate_claims=[
                     CandidateClaim(
                         statement="This remains an unverified candidate claim.",
-                        source_ids=[lead.id],
+                        source_ids=[request.sources[0].id],
                         confidence="low",
                     )
                 ],
@@ -74,6 +74,10 @@ def test_discovery_excerpt_and_gemini_are_connected_without_fact_promotion(monke
     )
     assert report["claims_are_verified_facts"] is False
     assert report["human_review_required"] is True
+    assert len(report["ranked_topics"]) == 2
+    assert report["triage_summary"]["discovered_items"] == 2
+    assert report["triage_summary"]["unique_story_clusters"] == 2
+    assert all("triage" in research_item for research_item in report["items"])
 
 
 def test_research_runner_refuses_when_ai_is_disabled(monkeypatch):
