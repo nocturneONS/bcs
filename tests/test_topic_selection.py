@@ -93,3 +93,24 @@ def test_history_unavailable_is_explicit_not_assumed_unused():
 
     assert shortlist["history_check"] == "not_available_no_history_supplied"
     assert shortlist["selected_topics"][0]["requires_editor_override_or_approval"] is True
+
+
+def test_shortlist_preserves_curated_pillar_and_wikipedia_license_obligations():
+    candidate = topic("Why does tennis scoring go 15 30 and 40?")
+    candidate["preferred_pillar"] = "the_stories"
+    candidate["research_source"] = {
+        "license": "CC BY-SA 4.0",
+        "license_url": "https://creativecommons.org/licenses/by-sa/4.0/",
+        "attribution_required": True,
+        "secondary_sources_required": True,
+        "media_rights_note": "Article text license does not grant photo or video rights.",
+    }
+
+    shortlist = build_editorial_shortlist([candidate])
+    selected = shortlist["selected_topics"][0]
+
+    assert selected["suggested_pillar"] == "the_stories"
+    assert selected["source_license"] == "CC BY-SA 4.0"
+    assert selected["attribution_required"] is True
+    assert selected["secondary_sources_required"] is True
+    assert "does not grant rights to embedded photos or video" in selected["story_direction"]
