@@ -57,7 +57,7 @@ def test_discovery_excerpt_and_gemini_are_connected_without_fact_promotion(monke
     assert item["status"] == "needs_human_review"
     assert item["research_claims_are_facts"] is False
     assert item["research"]["candidate_claims"][0]["statement"].startswith(
-        "This remains unverified"
+        "This remains an unverified"
     )
     assert report["claims_are_verified_facts"] is False
     assert report["human_review_required"] is True
