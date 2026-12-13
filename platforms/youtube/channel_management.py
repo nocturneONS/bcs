@@ -144,6 +144,40 @@ def list_channel_uploads(youtube_service: Any) -> YouTubeUploadAudit:
     )
 
 
+def get_channel_playlist_by_id(youtube_service: Any, playlist_id: str) -> YouTubePlaylist | None:
+    """Fetch one owned playlist directly by immutable ID for authoritative verification."""
+    channel = verify_expected_upload_channel(youtube_service)
+    response = youtube_service.playlists().list(
+        part="snippet,status,contentDetails,localizations",
+        id=playlist_id,
+        maxResults=1,
+    ).execute()
+    for item in response.get("items", []):
+        if item.get("id") != playlist_id:
+            continue
+        snippet = item.get("snippet", {})
+        status = item.get("status", {})
+        details = item.get("contentDetails", {})
+        # The ID lookup must still be scoped to the verified channel.
+        if snippet.get("channelId") and snippet.get("channelId") != channel["channel_id"]:
+            raise RuntimeError(f"Playlist {playlist_id} does not belong to the verified channel.")
+        try:
+            item_count = int(details.get("itemCount", 0) or 0)
+        except (TypeError, ValueError):
+            item_count = 0
+        return YouTubePlaylist(
+            playlist_id=playlist_id,
+            title=snippet.get("title", ""),
+            privacy_status=status.get("privacyStatus", "unknown"),
+            item_count=item_count,
+            description=snippet.get("description", ""),
+            published_at=snippet.get("publishedAt"),
+            default_language=snippet.get("defaultLanguage"),
+            localizations=item.get("localizations", {}) or {},
+        )
+    return None
+
+
 def list_channel_playlists(youtube_service: Any) -> YouTubePlaylistAudit:
     """Read playlist visibility and all metadata needed for a lossless privacy update."""
     channel = verify_expected_upload_channel(youtube_service)
