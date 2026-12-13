@@ -124,3 +124,22 @@ def test_decision_history_route_returns_audit_events(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["count"] == 1
+
+
+def test_persistent_topic_history_route_is_protected_and_returns_used_topics(monkeypatch):
+    monkeypatch.setattr(settings, "ai_research_admin_token", "history-admin")
+
+    async def fake_history(*, limit):
+        assert limit == 10000
+        return [{"title": "Already selected story", "url": "https://atptour.com/en/news/used"}]
+
+    monkeypatch.setattr(main, "list_topic_history", fake_history)
+    response = run_request(
+        "GET",
+        "/api/v1/editorial/topics/history",
+        token="history-admin",
+    )
+
+    assert response.status_code == 200
+    assert response.json()["count"] == 1
+    assert response.json()["history"][0]["title"] == "Already selected story"
