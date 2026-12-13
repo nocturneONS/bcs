@@ -100,14 +100,6 @@
       "media_reuse_allowed": false,
       "status": "discovery_only_terms_review_required"
     },
-    "US_OPEN": {
-      "url": "https://www.usopen.org/en_US/news/index.html",
-      "publisher_url": "https://www.usopen.org/",
-      "intended_use": "official news-index discovery and internal fact research",
-      "full_article_republication_allowed": false,
-      "media_reuse_allowed": false,
-      "status": "discovery_only_terms_review_required"
-    },
     "WIMBLEDON": {
       "url": "https://www.wimbledon.com/en_GB/news/index.html",
       "publisher_url": "https://www.wimbledon.com/",
