@@ -103,7 +103,7 @@ class _Excerpt(HTMLParser):
     def handle_starttag(self, tag, attrs):
         attrs = {k.lower(): v or "" for k, v in attrs}
         if tag.lower() == "meta":
-            key = (attrs.get("property") or attrs.get("name")).lower()
+            key = (attrs.get("property") or attrs.get("name") or "").lower()
             if key in {"og:description", "description"} and not self.description:
                 self.description = _clean(attrs.get("content", ""))
         elif tag.lower() == "p":
@@ -187,7 +187,14 @@ def _fetch(client: httpx.Client, source: PublisherSource, per_source: int) -> li
     for item in links:
         try:
             result.append(_enrich(client, source, item))
-        except (httpx.HTTPError, ValueError):
+        except Exception as exc:
+            # Article markup is publisher-controlled. A parser edge case or
+            # blocked article page must not discard the lead or stop discovery.
+            print(
+                f"Could not extract excerpt from {source.name}: "
+                f"{type(exc).__name__}",
+                flush=True,
+            )
             result.append(item)
     return result
 
@@ -218,7 +225,8 @@ def discover_evergreen_sources(
         try:
             print(f"Checking {source.name}...", flush=True)
             buckets.append(_fetch(client, source, per_source))
-        except (httpx.HTTPError, ET.ParseError, ValueError) as exc:
+        except Exception as exc:
+            # Treat each publisher as an isolated, best-effort input.
             errors.append(f"{source.name}: {type(exc).__name__}: {str(exc)[:180]}")
             print(f"Skipped {source.name}: {type(exc).__name__}", flush=True)
             buckets.append([])
