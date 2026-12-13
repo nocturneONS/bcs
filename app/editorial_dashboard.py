@@ -153,8 +153,36 @@ a{color:#82d8ce;overflow-wrap:anywhere}.history-item{padding:9px 0;border-bottom
       const p = document.createElement("p"); p.textContent = content || "Not provided.";
       section.append(h3,p); root.append(section);
     };
+    const research = topic.research && typeof topic.research === "object" ? topic.research : {};
+    textBlock("Research source page", research.source_page_title);
+    textBlock("Research summary (AI suggestion, not verified)", research.research_summary);
     textBlock("Suggested angle", topic.suggested_angle);
     textBlock("Story direction", topic.story_direction);
+    textBlock("Source license", [research.source_license, research.source_license_url].filter(Boolean).join(" · "));
+    textBlock("Media rights note", research.media_rights_note);
+    const claimsSection = document.createElement("div"); claimsSection.className = "section";
+    const claimsHeading = document.createElement("h3"); claimsHeading.textContent = "Candidate claims — verify independently";
+    claimsSection.append(claimsHeading);
+    const claims = Array.isArray(research.candidate_claims) ? research.candidate_claims : [];
+    if (!claims.length) {
+      const emptyClaims = document.createElement("p"); emptyClaims.textContent = "No candidate claims were returned. Do not infer missing facts.";
+      claimsSection.append(emptyClaims);
+    } else {
+      claims.forEach(claim => {
+        const card = document.createElement("div"); card.className = "field";
+        const statement = document.createElement("strong"); statement.textContent = claim.statement || "Unspecified claim";
+        const meta = document.createElement("small");
+        meta.textContent = "Confidence: " + (claim.confidence || "unknown") + " · Sources: " + ((claim.source_ids || []).join(", ") || "none");
+        card.append(statement, meta);
+        (claim.verification_questions || []).forEach(question => {
+          const q = document.createElement("p"); q.className = "muted"; q.textContent = "Verify: " + question; card.append(q);
+        });
+        claimsSection.append(card);
+      });
+    }
+    root.append(claimsSection);
+    const missing = Array.isArray(research.missing_information) ? research.missing_information : [];
+    textBlock("Missing information to research", missing.join(" · "));
     textBlock("Editorial notes", topic.decision_notes);
     const review = document.createElement("div"); review.className = "section";
     const heading = document.createElement("h3"); heading.textContent = "Record a decision";
