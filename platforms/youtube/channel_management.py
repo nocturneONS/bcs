@@ -1,0 +1,123 @@
+from dataclasses import asdict, dataclass
+from typing import Any
+
+from platforms.youtube.oauth import verify_expected_upload_channel
+
+
+@dataclass(frozen=True)
+class YouTubeUpload:
+    video_id: str
+    title: str
+    privacy_status: str
+    published_at: str | None = None
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class YouTubeUploadAudit:
+    channel: dict[str, str]
+    uploads: list[YouTubeUpload]
+    unavailable_video_ids: list[str]
+
+    def to_dict(self) -> dict[str, Any]:
+        statuses = {"public": 0, "unlisted": 0, "private": 0, "unknown": 0}
+        for upload in self.uploads:
+            statuses[upload.privacy_status] = statuses.get(upload.privacy_status, 0) + 1
+        return {
+            "channel": self.channel,
+            "upload_count": len(self.uploads) + len(self.unavailable_video_ids),
+            "visible_to_api_count": len(self.uploads),
+            "unavailable_video_ids": self.unavailable_video_ids,
+            "privacy_counts": statuses,
+            "uploads": [asdict(upload) for upload in self.uploads],
+        }
+
+
+def list_channel_uploads(youtube_service: Any) -> YouTubeUploadAudit:
+    """Inventory the authenticated channel's complete uploads playlist, including Shorts."""
+    channel = verify_expected_upload_channel(youtube_service)
+    playlist_id = channel.get("uploads_playlist_id")
+    if not playlist_id:
+        raise RuntimeError("YouTube did not return the channel's uploads playlist ID.")
+
+    video_ids: list[str] = []
+    page_token: str | None = None
+    while True:
+        response = youtube_service.playlistItems().list(
+            part="snippet,contentDetails",
+            playlistId=playlist_id,
+            maxResults=50,
+            pageToken=page_token,
+        ).execute()
+        for item in response.get("items", []):
+            details = item.get("contentDetails", {})
+            snippet = item.get("snippet", {})
+            video_id = details.get("videoId") or snippet.get("resourceId", {}).get("videoId")
+            if video_id and video_id not in video_ids:
+                video_ids.append(video_id)
+        page_token = response.get("nextPageToken")
+        if not page_token:
+            break
+
+    uploads: list[YouTubeUpload] = []
+    unavailable_ids: list[str] = []
+    for offset in range(0, len(video_ids), 50):
+        chunk = video_ids[offset:offset + 50]
+        response = youtube_service.videos().list(
+            part="snippet,status",
+            id=",".join(chunk),
+            maxResults=50,
+        ).execute()
+        found_ids: set[str] = set()
+        for item in response.get("items", []):
+            video_id = item.get("id")
+            if not video_id:
+                continue
+            found_ids.add(video_id)
+            snippet = item.get("snippet", {})
+            status = item.get("status", {})
+            uploads.append(
+                YouTubeUpload(
+                    video_id=video_id,
+                    title=snippet.get("title", ""),
+                    privacy_status=status.get("privacyStatus", "unknown"),
+                    published_at=snippet.get("publishedAt"),
+                    description=snippet.get("description", ""),
+                )
+            )
+        unavailable_ids.extend(video_id for video_id in chunk if video_id not in found_ids)
+
+    return YouTubeUploadAudit(
+        channel={
+            "channel_id": channel["channel_id"],
+            "title": channel["title"],
+            "handle": channel["handle"],
+        },
+        uploads=uploads,
+        unavailable_video_ids=unavailable_ids,
+    )
+
+
+def make_uploads_private(
+    youtube_service: Any,
+    uploads: list[YouTubeUpload],
+) -> list[dict[str, str]]:
+    """Set only non-private uploads to private; preserve every other video field."""
+    changed: list[dict[str, str]] = []
+    for upload in uploads:
+        if upload.privacy_status == "private":
+            continue
+        response = youtube_service.videos().update(
+            part="status",
+            body={
+                "id": upload.video_id,
+                "status": {"privacyStatus": "private"},
+            },
+        ).execute()
+        resulting_status = response.get("status", {}).get("privacyStatus")
+        if resulting_status != "private":
+            raise RuntimeError(
+                f"YouTube did not confirm private visibility for video {upload.video_id}."
+            )
+        changed.append({"video_id": upload.video_id, "title": upload.title})
+    return changed
