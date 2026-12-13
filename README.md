@@ -13,14 +13,16 @@
 1. **The Numbers** — verified stats, records, rankings and player comparisons.
 2. **The Stories** — comebacks, milestones and surprising context.
 3. **The Rivalries** — head-to-head comparisons and stylistic matchups.
-4. **The Court** — timely results, tournament moments and news.
+4. **The Court** — tournament moments, tennis history and rules.
 5. **The Inside Game** — tactics, technique and explainers.
 
 ## Core workflow
 
-Discover topic/assets → build evidence pack → fact-check → score the idea → write a short-form script → verify media rights → render a vertical master → adapt metadata per platform → quality gate → approve/publish → ingest metrics → learn.
+Discover evergreen topic/assets → build evidence pack → fact-check → score the idea → write a short-form script → verify media rights → render a vertical master → adapt metadata per platform → quality gate → approve/publish → ingest metrics → learn.
 
 One editorial idea can produce two separate platform variants. We do not blindly repost identical metadata or ignore each platform's publishing constraints.
+
+The primary research lane is evergreen content, not live news. Topics can come from tennis statistics (once data rights are cleared), match and player history, rules, equipment, rivalries, Wikipedia research and reputable web sources. ATP/WTA live news discovery remains optional and must not block production. See docs/EVERGREEN_RESEARCH.md.
 
 ## Principles
 
@@ -45,6 +47,17 @@ Python 3.11+ and FFmpeg/ffprobe for local video validation.
 OpenAPI: http://127.0.0.1:8000/docs
 
 Never commit .env, OAuth client JSON or OAuth token JSON.
+
+## Evergreen research
+
+With the API running locally, create a shortlist from the curated tennis-history and tennis-culture topic bank:
+
+    python scripts/research_evergreen_tennis.py --limit 12 --selection-limit 5 --api-history
+    python scripts/sync_editorial_shortlist.py --report .cache/evergreen-tennis-research.json
+
+The research runner uses Wikipedia article text as a starting point and Gemini to prepare source-linked research notes. All claims remain unverified and require independent corroboration. Article text is subject to CC BY-SA 4.0 attribution/share-alike requirements; embedded images and video are not covered by that text license. See docs/EVERGREEN_RESEARCH.md.
+
+The PREDYKTOR archive connector can calculate historical player and match statistics, but the current provider registry blocks commercial derived-statistics use until source provenance and licenses are confirmed. No archive-derived numbers are added to publishable scripts before that gate is cleared.
 
 ## PREDYKTOR archive connector
 
@@ -84,7 +97,10 @@ See docs/YOUTUBE_SHORTS.md. Use the Google identity that owns/manages the channe
 - [ ] Build graphical editorial approval dashboard and connect it to the protected history API
 - [x] Opt-in Gemini free-tier research-assist API (disabled by default; human review required)
 - [x] Persistent editorial history, duplicate avoidance and protected decision-audit API (database migration must be applied to the configured BCS database)
-- [x] News discovery adapter (ATP/WTA metadata and links only; research/fact-check orchestration remains pending)
+- [x] News discovery adapter (optional ATP/WTA metadata and links only)
+- [x] Evergreen tennis research discovery from Wikipedia and Gemini (human review and license checks required)
+- [ ] Add further reputable historical and statistical sources with explicit reuse terms
+- [ ] Clear source-provider rights for commercial derived-statistics use
 - [ ] Rights-aware video discovery
 - [ ] Deterministic 9:16 renderer
 - [x] Re-authorize YouTube with video-management scope and archive legacy uploads (final API inventory confirmed zero eligible non-private legacy uploads)
