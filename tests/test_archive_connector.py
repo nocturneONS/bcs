@@ -233,3 +233,24 @@ def test_normalized_wta_advanced_stats_are_preserved_for_profiles() -> None:
     assert stats["rally_0_4_shots_win_pct"] == 58
     assert stats["winners_backhand"] == 3
     assert stats["unforced_errors_forehand"] == 7
+
+
+
+def test_source_registry_fallbacks_to_repository_root(monkeypatch, tmp_path: Path) -> None:
+    import archive_connector.registry as registry_module
+
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    registry_file = config_dir / "source_registry.json"
+    registry_file.write_text(json.dumps({
+        "registry_version": 1,
+        "providers": {"UNKNOWN": {"rights_status": "unknown"}},
+    }), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(
+        registry_module,
+        "DEFAULT_REGISTRY_CANDIDATES",
+        (tmp_path / "missing.json", tmp_path / "other.json", config_dir / "source_registry.json"),
+    )
+
+    assert registry_module.load_source_registry()["providers"]["UNKNOWN"]["rights_status"] == "unknown"
