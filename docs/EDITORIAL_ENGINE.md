@@ -122,3 +122,24 @@ Authorization: Bearer <AI_RESEARCH_ADMIN_TOKEN>
 ```
 
 The AI status route reports the configured model and non-secret configuration only; it does not imply that a request has been made or that quota is available.
+
+## Automated ATP/WTA discovery to Gemini research packs
+
+The manual GitHub Actions workflow **Research official tennis news with Gemini** connects the official news discovery adapter to bounded article-excerpt extraction and the existing Gemini research assistant:
+
+1. Fetch the official ATP and WTA news listing pages and collect up to the requested number of metadata leads.
+2. Keep only HTTPS article URLs on the respective official tour domains.
+3. Fetch each selected article page with a 1 MB response-size cap, 20-second timeout and redirect-host validation.
+4. Extract a short excerpt from the article description and paragraph text; no images, video, scripts or other media are downloaded.
+5. Send each excerpt with its title, publisher and official URL to the allowlisted Gemini model.
+6. Save a JSON report as a 14-day GitHub Actions artifact.
+
+To enable the workflow, add the Gemini API key as the repository Actions secret `GEMINI_API_KEY`. The workflow sets `AI_ENABLED=true` only for that run and uses `gemini-3.8-flash`; it does not configure a billing account or paid fallback. Google Free-tier quotas and availability still apply.
+
+For a local run, configure the same `AI_ENABLED=true` and `GEMINI_API_KEY` values in the ignored local `.env`, then run:
+
+    python scripts/research_official_tennis_news.py --max-leads 10
+
+The report includes the source lead, extracted excerpt, Gemini research suggestions, actual model and review statuses. Failed article fetches or model requests are recorded per lead so one failure does not discard other results.
+
+**Important boundary:** this creates research packs, not verified facts or finished publishable scripts. Gemini candidate claims stay separate from the factual draft model. An editor must independently verify each claim and explicitly enter approved facts into the protected workflow before a script is generated. This runner does not save to the production database, render video, queue, approve or publish anything. The report is temporary and retained as a workflow artifact for 14 days.
